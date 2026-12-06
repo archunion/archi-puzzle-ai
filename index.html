@@ -1,0 +1,1579 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Archi PUZZLE AI</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Syne:wght@700;800&family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,600&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<style>
+/* Dark on purpose (the team picked it). Welcome = the pieces, a name, a clear building-type choice, one button.
+   Builder = a plain tool: thin lines, small corners, no decoration. */
+:root {
+  --bg: #0E0F0E;
+  --panel: #151715;
+  --raise: #1C1F1C;
+  --ink: #EDEDE6;
+  --muted: #8E918A;
+  --line: #272A26;
+  --lime: #C6F432;
+  --lime-ink: #0E0F0E;
+  --warn: #E8C468;
+  --err: #FF7A59;
+  --font-display: "Syne", "Segoe UI", sans-serif;
+  --font-body: "DM Sans", "Segoe UI", system-ui, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, Consolas, monospace;
+  --gl: max(16px, env(safe-area-inset-left, 0px));
+  --gr: max(16px, env(safe-area-inset-right, 0px));
+  color-scheme: dark;
+}
+html, body { height: 100%; }
+body {
+  margin: 0; background: var(--bg); color: var(--ink); font-family: var(--font-body); font-size: 14px; line-height: 1.5;
+  padding-left: var(--gl); padding-right: var(--gr); padding-block: 14px;
+  box-sizing: border-box; display: flex; flex-direction: column; gap: 12px;
+}
+*, *::before, *::after { box-sizing: border-box; }
+button { font: inherit; cursor: pointer; color: var(--ink); background: var(--raise); border: 1px solid var(--line); border-radius: 4px; padding: 7px 11px; }
+button:hover:not(:disabled) { border-color: #3B3F3A; background: #222522; }
+button:disabled { opacity: .4; cursor: not-allowed; }
+select, input[type="number"], textarea { font: inherit; color: var(--ink); background: var(--bg); border: 1px solid var(--line); border-radius: 4px; padding: 6px 8px; width: 100%; }
+textarea { resize: vertical; min-height: 64px; line-height: 1.45; }
+select option { background: #151715; color: #EDEDE6; }
+select:focus-visible, input:focus-visible, textarea:focus-visible, button:focus-visible, a:focus-visible { outline: 2px solid var(--lime); outline-offset: 2px; }
+.go { background: var(--lime); color: var(--lime-ink); border-color: var(--lime); font-weight: 600; }
+.go:hover:not(:disabled) { background: #D4FA5A; border-color: #D4FA5A; }
+.outline { background: transparent; border-color: var(--lime); color: var(--lime); font-weight: 600; }
+.outline:hover:not(:disabled) { background: rgba(198, 244, 50, .08); border-color: var(--lime); }
+.link { background: none; border: 0; padding: 0; color: var(--muted); text-decoration: underline; text-underline-offset: 3px; }
+.link:hover:not(:disabled) { background: none; color: var(--ink); }
+
+/* ---------- Welcome ---------- */
+body.is-intro > header, body.is-intro > .app { display: none; }
+body:not(.is-intro) > .intro { display: none; }
+body.is-intro { height: auto; display: block; }
+.intro { display: flex; flex-direction: column; gap: 14px; }
+.intro-top { display: flex; justify-content: space-between; gap: 12px; font-size: 13px; color: var(--muted); }
+.intro-top b { color: var(--ink); font-weight: 600; }
+.case { position: relative; border-radius: 6px; overflow: hidden; background: #131513; height: calc(100vh - 118px); min-height: 520px; }
+.case canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.over { position: absolute; left: 0; right: 0; bottom: 0; padding: 90px 28px 28px; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 24px; align-items: end; pointer-events: none; background: linear-gradient(to top, rgba(19, 21, 19, 0.95) 0%, rgba(19, 21, 19, 0.8) 60%, rgba(19, 21, 19, 0) 100%); }
+.over > * { pointer-events: auto; }
+.over h1 { margin: 0 0 14px; font-family: var(--font-display); font-weight: 800; font-size: clamp(44px, 8vw, 124px); line-height: 0.88; letter-spacing: -0.03em; }
+.over p { margin: 0; max-width: 34em; font-size: 16px; color: #C9CAC3; }
+.typepick { margin-top: 20px; display: flex; flex-direction: column; gap: 8px; max-width: 34em; }
+.typepick .tp-label { font-size: 15px; font-weight: 600; }
+.typepick .tp-help { font-size: 13px; color: var(--muted); margin: 0; }
+.types { display: flex; flex-wrap: wrap; gap: 6px; }
+.types button { background: rgba(28, 31, 28, .85); padding: 7px 12px; font-size: 14px; }
+.types button[aria-pressed="true"] { background: var(--lime); color: var(--lime-ink); border-color: var(--lime); font-weight: 600; }
+.actions { display: flex; flex-direction: column; align-items: flex-end; gap: 10px; }
+.actions .go { font-size: 15px; padding: 11px 18px; }
+.scroll-row { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: 18px; padding-block: 4px; }
+.scroll-row .line { height: 1px; background: var(--line); }
+.scroll-btn { display: inline-flex; align-items: center; gap: 12px; background: none; border: 0; padding: 6px 4px; font-size: 16px; font-weight: 500; color: var(--ink); }
+.scroll-btn:hover:not(:disabled) { background: none; color: var(--lime); }
+.scroll-btn .arr { display: inline-grid; place-items: center; width: 34px; height: 34px; border-radius: 50%; border: 1.5px solid var(--lime); color: var(--lime); font-size: 16px; animation: bob 1.6s ease-in-out infinite; }
+@keyframes bob { 50% { transform: translateY(5px); } }
+@media (prefers-reduced-motion: reduce) { .scroll-btn .arr { animation: none; } }
+.chapter { padding: 14vh 0 6vh; border-top: 1px solid var(--line); }
+.sec-title { display: flex; align-items: center; gap: 14px; margin: 0 0 36px; font-family: var(--font-body); font-weight: 600; font-size: clamp(20px, 2vw, 26px); color: var(--ink); letter-spacing: -0.01em; }
+.sec-title::before { content: ""; width: 36px; height: 3px; background: var(--lime); flex: none; }
+.statement { font-family: var(--font-display); font-weight: 700; font-size: clamp(30px, 4.6vw, 68px); line-height: 1.05; letter-spacing: -0.02em; margin: 0; max-width: 17em; }
+.statement .w { color: #3C403B; transition: color .3s; }
+.statement .w.on { color: var(--ink); }
+.statement .w.hl.on { color: var(--lime); }
+.steps { display: flex; flex-direction: column; }
+.step { display: grid; grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.2fr); gap: 24px; padding: 36px 0; border-bottom: 1px solid var(--line); align-items: baseline; }
+.step:first-child { padding-top: 0; }
+.step h3 { margin: 0; font-family: var(--font-display); font-weight: 800; font-size: clamp(44px, 6.4vw, 100px); line-height: .9; letter-spacing: -0.03em; }
+.step p { margin: 0; font-size: 17px; color: #C9CAC3; max-width: 30em; }
+.terms { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 28px; }
+.term h3 { margin: 0 0 8px; font-size: 24px; font-weight: 600; }
+.term p { margin: 0; color: var(--muted); font-size: 15px; }
+.zonelist { margin-top: 48px; display: flex; flex-wrap: wrap; gap: 12px 30px; font-size: 15px; }
+.zonelist span { display: inline-flex; align-items: center; gap: 9px; }
+.zonelist i { width: 14px; height: 14px; border-radius: 2px; }
+.zone-note { margin: 14px 0 0; color: var(--muted); font-size: 14px; }
+.team-meta { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+.team-meta div { padding: 18px 16px 18px 0; display: flex; flex-direction: column; gap: 5px; }
+.team-meta small { font-family: var(--font-mono); font-size: 12px; color: var(--muted); }
+.team-meta b { font-size: 21px; font-weight: 600; }
+.people { list-style: none; margin: 10px 0 0; padding: 0; }
+.people li { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.75fr) minmax(0, 1.2fr); gap: 22px; padding: 28px 0; border-bottom: 1px solid var(--line); align-items: baseline; }
+.pname { font-family: var(--font-display); font-weight: 700; font-size: clamp(26px, 3.2vw, 44px); letter-spacing: -0.02em; line-height: 1; }
+.prole { color: var(--lime); font-size: 15px; font-weight: 500; }
+.pdid { color: #B9BAB3; font-size: 15px; }
+.final { padding: 18vh 0 12vh; border-top: 1px solid var(--line); display: flex; flex-direction: column; gap: 24px; align-items: flex-start; }
+.final h2 { margin: 0; font-family: var(--font-display); font-weight: 800; font-size: clamp(44px, 7.4vw, 120px); line-height: .9; letter-spacing: -0.03em; }
+.final h2 em { font-style: normal; color: var(--lime); }
+.final .go { font-size: 16px; padding: 12px 20px; }
+.reveal { opacity: .3; transform: translateY(30px); transition: opacity .8s ease, transform .8s ease; }
+.reveal.in { opacity: 1; transform: none; }
+@media (prefers-reduced-motion: reduce) { .reveal { opacity: 1; transform: none; transition: none; } }
+.intro-foot { display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; font-size: 12px; color: var(--muted); }
+
+/* ---------- Builder ---------- */
+header { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; font-size: 13px; }
+header .name { font-family: var(--font-display); font-weight: 800; font-size: 18px; letter-spacing: -0.01em; }
+header .purpose { display: flex; align-items: center; gap: 8px; color: var(--muted); }
+header .purpose select { width: auto; }
+header .spacer { flex: 1; }
+.projname { width: 200px; font-weight: 600; background: transparent; border-color: transparent; }
+.projname:hover, .projname:focus { border-color: var(--line); background: var(--bg); }
+header #saveProjBtn { padding: 5px 12px; }
+.savestate { font-size: 12px; color: var(--muted); }
+.savestate.warn { color: var(--warn); }
+.savestate.err { color: var(--err); }
+.myproj { padding: 28px 0 8px; }
+.myproj .sec-title { margin-bottom: 18px; }
+.projlist { display: flex; flex-direction: column; border-top: 1px solid var(--line); }
+.proj { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 10px; align-items: center; padding: 14px 0; border-bottom: 1px solid var(--line); }
+.proj-info { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.proj-info b { font-size: 17px; font-weight: 600; overflow-wrap: anywhere; }
+.proj-info span { font-size: 13px; color: var(--muted); }
+.app { flex: 1; min-height: 0; display: grid; grid-template-columns: 236px minmax(0, 1fr) 340px; gap: 10px; }
+.panel { background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 14px; display: flex; flex-direction: column; gap: 18px; min-width: 0; overflow: auto; }
+.panel h2 { margin: 0; font-size: 12px; font-weight: 500; color: var(--muted); }
+.group { display: flex; flex-direction: column; gap: 8px; }
+label.f { display: flex; flex-direction: column; gap: 3px; font-size: 12px; color: var(--muted); }
+.shapes { display: flex; flex-direction: column; gap: 2px; }
+.shape-sub { font-size: 11px; color: var(--muted); margin: 6px 0 2px 8px; }
+.shape-btn { display: flex; align-items: center; gap: 9px; text-align: left; background: none; border-color: transparent; padding: 5px 8px; }
+.shape-btn:hover:not(:disabled) { background: var(--raise); border-color: var(--line); }
+.shape-btn svg { flex: none; width: 18px; height: 18px; stroke: currentColor; fill: none; stroke-width: 1.4; color: var(--muted); }
+.shape-btn small { color: var(--muted); margin-left: auto; font-size: 11px; }
+.seg { display: grid; grid-template-columns: repeat(3, 1fr); }
+.seg button { border-radius: 0; }
+.seg button:first-child { border-radius: 4px 0 0 4px; }
+.seg button:last-child { border-radius: 0 4px 4px 0; }
+.seg button + button { border-left: 0; }
+.seg button[aria-pressed="true"] { background: var(--ink); color: var(--bg); border-color: var(--ink); }
+.dims { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.row { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+.row > button { flex: 1; }
+.hint { font-size: 12px; color: var(--muted); margin: 0; }
+.sel-id { font-family: var(--font-mono); color: var(--lime); }
+.stage { position: relative; border-radius: 6px; overflow: hidden; background: #121412; border: 1px solid var(--line); min-height: 360px; }
+.stage canvas { display: block; width: 100%; height: 100%; touch-action: none; }
+.stage-info { position: absolute; top: 10px; left: 12px; font-family: var(--font-mono); font-size: 11.5px; color: var(--muted); pointer-events: none; }
+.stage-tools { position: absolute; top: 8px; right: 10px; display: flex; gap: 6px; }
+.stage-tools button { padding: 4px 10px; font-size: 12px; background: rgba(28, 31, 28, .9); }
+.stage-tools button[aria-pressed="true"] { background: var(--ink); color: var(--bg); border-color: var(--ink); }
+.stage-tools .sep { width: 1px; background: var(--line); margin: 0 2px; }
+.sunctl { position: absolute; right: 12px; bottom: 10px; display: flex; align-items: center; gap: 8px; background: rgba(21, 23, 21, .92); border: 1px solid var(--line); border-radius: 4px; padding: 5px 10px; font-size: 12px; color: var(--muted); }
+.sunctl input { width: 130px; accent-color: var(--lime); }
+.sunctl output { font-family: var(--font-mono); color: var(--ink); min-width: 40px; }
+.stats { margin: 0; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 5px 10px; font-size: 13px; }
+.stats dt { color: var(--muted); }
+.stats dd { margin: 0; font-family: var(--font-mono); text-align: right; font-variant-numeric: tabular-nums; }
+.legend { position: absolute; bottom: 10px; left: 12px; right: 250px; display: flex; gap: 14px; flex-wrap: wrap; font-size: 12px; pointer-events: none; }
+.legend span { display: inline-flex; align-items: center; gap: 6px; }
+.dot { width: 10px; height: 10px; flex: none; border-radius: 2px; }
+.status { font-size: 13px; color: var(--muted); }
+.status.warn { color: var(--warn); }
+.status.err { color: var(--err); }
+.thinking { display: flex; align-items: center; gap: 10px; }
+.spinner { width: 14px; height: 14px; border: 2px solid var(--line); border-top-color: var(--lime); border-radius: 50%; animation: spin .8s linear infinite; flex: none; }
+@keyframes spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .spinner { animation-duration: 2.4s; } }
+.panel-title { margin: 0; font-size: 15px; font-weight: 600; color: var(--ink); }
+.panel-help { margin: -4px 0 0; font-size: 12.5px; color: var(--muted); }
+.chips { display: flex; flex-wrap: wrap; gap: 5px; }
+.chips button { font-size: 12px; padding: 4px 9px; border-radius: 999px; color: #C9CAC3; }
+.cmdlog { display: flex; flex-direction: column; gap: 8px; font-size: 13px; }
+.cmdlog .you { color: var(--muted); }
+.cmdlog .you b, .cmdlog .ai b { font-weight: 600; color: var(--ink); margin-right: 4px; }
+.cmdlog .ai { padding-left: 10px; border-left: 2px solid var(--lime); }
+.divider { height: 1px; background: var(--line); margin: 2px 0; }
+#analyzeBtn, #cmdBtn { width: 100%; padding: 10px; font-size: 14px; }
+.scores { display: flex; flex-direction: column; gap: 12px; }
+.score-head { display: flex; justify-content: space-between; }
+.score-head span:last-child { font-family: var(--font-mono); font-variant-numeric: tabular-nums; color: var(--lime); }
+.bar { height: 3px; background: var(--line); margin-top: 5px; }
+.bar i { display: block; height: 100%; background: var(--lime); }
+.score p, .zone-row p, .summary { margin: 3px 0 0; color: var(--muted); font-size: 13px; }
+.zones { display: flex; flex-direction: column; }
+.zone-row { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 9px; align-items: start; text-align: left; background: none; border: 0; border-top: 1px solid var(--line); border-radius: 0; padding: 9px 2px; }
+.zone-row:hover:not(:disabled) { background: var(--raise); border-color: var(--line); }
+.zone-row .dot { margin-top: 5px; }
+.zone-row b { font-family: var(--font-mono); font-weight: 500; margin-right: 6px; }
+ol.recs { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 9px; }
+ol.recs li button { margin-top: 4px; font-size: 12px; padding: 2px 9px; }
+.empty { color: var(--muted); font-size: 13px; margin: 0; }
+
+@media (max-width: 1000px) {
+  html, body { height: auto; }
+  .case { height: calc(92vh - 60px); min-height: 620px; }
+  .chapter { padding-top: 10vh; }
+  .step { grid-template-columns: minmax(0, 1fr); gap: 10px; }
+  .terms { grid-template-columns: minmax(0, 1fr); }
+  .team-meta { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .people li { grid-template-columns: minmax(0, 1fr); gap: 8px; }
+  .scroll-row { gap: 10px; }
+  .over { grid-template-columns: minmax(0, 1fr); padding: 18px; }
+  .actions { align-items: flex-start; }
+  .app { grid-template-columns: minmax(0, 1fr); }
+  .stage { height: 62vh; order: -1; }
+  .panel { overflow: visible; }
+  .sunctl input { width: 90px; }
+  .legend { bottom: 48px; right: 12px; }
+}
+:root { padding-top: env(safe-area-inset-top, 0px); padding-bottom: env(safe-area-inset-bottom, 0px); }
+[hidden] { display: none !important; }
+img { max-width: 100%; }
+</style>
+</head>
+<body>
+
+<div class="intro" id="intro">
+  <div class="intro-top"><b>Archi Puzzle AI</b><span>ArchUnion, АЖиОЗ 25-34</span></div>
+  <div class="case" id="heroStage">
+    <div class="over">
+      <div>
+        <h1>Archi Puzzle AI</h1>
+        <p>A 3D tool for architecture students. Build a building from simple volumes, then let the AI check the composition, decide what goes where and change the model when you ask it to.</p>
+        <div class="typepick">
+          <span class="tp-label" id="tpLabelIntro">Building type</span>
+          <p class="tp-help">Choose what you're designing. The AI uses it to decide what each volume should hold, for example classrooms, a lobby or stairs.</p>
+          <div class="types" id="typesIntro" role="group" aria-labelledby="tpLabelIntro"></div>
+        </div>
+      </div>
+      <div class="actions">
+        <button class="go" id="startExample">Open the builder →</button>
+        <button class="link" id="startBlank">or start with an empty site</button>
+      </div>
+    </div>
+  </div>
+  <section class="myproj" id="myProjects" hidden aria-label="Your saved projects">
+    <h2 class="sec-title">Your saved projects</h2>
+    <div class="projlist" id="projList"></div>
+  </section>
+  <div class="scroll-row">
+    <span class="line"></span>
+    <button class="scroll-btn" id="scrollBtn">Scroll to see what it does <span class="arr">↓</span></button>
+    <span class="line"></span>
+  </div>
+
+  <section class="chapter" id="whySection" aria-label="Why we made it">
+    <h2 class="sec-title">Why we made it</h2>
+    <p class="statement" id="why">Massing models take days to build, and it can be weeks before anyone tells you whether the composition works. We wanted a <em>quicker first opinion</em>, so we built one.</p>
+  </section>
+
+  <section class="chapter" aria-label="How it works">
+    <h2 class="sec-title">How it works</h2>
+    <div class="steps">
+      <div class="step reveal"><h3>Stack.</h3><p>Put the building together from blocks, towers, L- and U-shaped wings, cylinders and roofs on a 60 × 60 m site. Floors are drawn every 3.5 m, so you always see the real scale.</p></div>
+      <div class="step reveal"><h3>Ask.</h3><p>The AI reads sizes and positions, scores balance, proportion and rhythm, and decides what each volume should hold.</p></div>
+      <div class="step reveal"><h3>Tell.</h3><p>Type what you want, like "add a 30 m tower next to the main block", and the AI changes the model for you. Don't like it? Undo.</p></div>
+    </div>
+  </section>
+
+  <section class="chapter" aria-label="What the AI checks">
+    <h2 class="sec-title">What the AI checks</h2>
+    <div>
+      <div class="terms">
+        <div class="term reveal"><h3>Balance</h3><p>Is the visual weight spread evenly, or does one side pull the building over?</p></div>
+        <div class="term reveal"><h3>Proportion</h3><p>Do the sizes relate to each other, and is there one volume that clearly leads?</p></div>
+        <div class="term reveal"><h3>Rhythm</h3><p>Do heights and spacing follow a pattern, or are they random?</p></div>
+      </div>
+      <div class="zonelist reveal" id="zoneList"></div>
+      <p class="zone-note reveal">Each volume gets one of these functions and turns that color on the model.</p>
+    </div>
+  </section>
+
+  <section class="chapter" aria-label="Who made it">
+    <h2 class="sec-title">Who made it</h2>
+    <div>
+      <div class="team-meta reveal">
+        <div><small>Team</small><b>ArchUnion</b></div>
+        <div><small>Group</small><b>АЖиОЗ 25-34</b></div>
+        <div><small>Course</small><b>Fundamentals of AI</b></div>
+        <div><small>Year</small><b>2026</b></div>
+      </div>
+      <ul class="people">
+        <li class="reveal"><span class="pname">Shugyla Nauryzbay</span><span class="prole">Project lead, team captain</span><span class="pdid">Defined the problem, planned the work, ran the user survey and put the documents together.</span></li>
+        <li class="reveal"><span class="pname">Deren Dikmen</span><span class="prole">Prototype developer</span><span class="pdid">Built the website and the 3D builder, connected the AI and fixed what broke.</span></li>
+        <li class="reveal"><span class="pname">Botakoz Bakytzhan</span><span class="prole">AI engineer, data analyst</span><span class="pdid">Chose the AI model, wrote the prompt and the knowledge base, and tested the answers.</span></li>
+        <li class="reveal"><span class="pname">Aksana Zhumabek</span><span class="prole">Designer, speaker</span><span class="pdid">Designed the interface, made the presentation and the demo video, and presents the project.</span></li>
+      </ul>
+    </div>
+  </section>
+
+  <section class="final" aria-label="Start">
+    <h2 class="reveal">Try it on<br><em>your</em> building.</h2>
+    <div class="typepick">
+      <span class="tp-label" id="tpLabelEnd">Building type</span>
+      <div class="types" id="typesEnd" role="group" aria-labelledby="tpLabelEnd"></div>
+    </div>
+    <button class="go" id="startEnd">Open the builder →</button>
+  </section>
+
+  <div class="intro-foot">
+    <span>Shugyla Nauryzbay, Deren Dikmen, Botakoz Bakytzhan, Aksana Zhumabek</span>
+    <span>Fundamentals of AI, 2026</span>
+  </div>
+</div>
+
+<header>
+  <span class="name">Archi Puzzle AI</span>
+  <label class="purpose">Building type
+    <select id="purpose" aria-label="Building type">
+      <option value="School">school</option>
+      <option value="Residential building">residential building</option>
+      <option value="Museum">museum</option>
+      <option value="Office building">office building</option>
+      <option value="Library">library</option>
+      <option value="Sports complex">sports complex</option>
+    </select>
+  </label>
+  <span class="spacer"></span>
+  <input id="projName" class="projname" aria-label="Project name" value="Untitled project" maxlength="60">
+  <button class="go" id="saveProjBtn">Save project</button>
+  <span class="savestate warn" id="saveState">Not saved yet</span>
+  <button class="link" id="homeBtn">← back to start</button>
+</header>
+
+<div class="app">
+  <aside class="panel" aria-label="Tools">
+    <div class="group">
+      <h2>Building data</h2>
+      <dl class="stats" id="stats"></dl>
+    </div>
+
+    <div class="group">
+      <h2>Add a volume</h2>
+      <div class="shapes" id="shapes"></div>
+    </div>
+
+    <div class="group">
+      <h2>Selected <span class="sel-id" id="selId"></span></h2>
+      <p class="hint" id="selHint">Click a volume to select it.</p>
+      <div id="selTools" hidden>
+        <div class="group">
+          <div class="seg" role="group" aria-label="Mode">
+            <button id="modeMove" aria-pressed="true">Move</button>
+            <button id="modeRotate" aria-pressed="false">Rotate</button>
+            <button id="modeScale" aria-pressed="false">Size</button>
+          </div>
+          <div class="dims">
+            <label class="f">Width, m<input type="number" id="dimW" min="1" max="60" step="1"></label>
+            <label class="f">Depth, m<input type="number" id="dimD" min="1" max="60" step="1"></label>
+            <label class="f">Height, m<input type="number" id="dimH" min="1" max="80" step="1"></label>
+            <label class="f">Turn, °<input type="number" id="rot" min="-180" max="180" step="15"></label>
+          </div>
+          <div class="row">
+            <button id="dupBtn">Copy</button>
+            <button id="delBtn">Delete</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="group">
+      <h2>Scene</h2>
+      <div class="row">
+        <button id="exampleBtn">Load example</button>
+        <button id="clearBtn">Clear</button>
+      </div>
+      <button id="saveBtn">Save as image</button>
+      <div class="row">
+        <button id="exportBtn">Download file</button>
+        <button id="importBtn">Open file</button>
+      </div>
+      <input type="file" id="importFile" accept=".json,application/json" hidden>
+      <p class="hint">Save project keeps your work in this browser. To take it to another computer, download the project file. Drag the empty space to look around, scroll to zoom.</p>
+    </div>
+  </aside>
+
+  <main class="stage" id="stage">
+    <span class="stage-info" id="countChip">0 volumes · site 60 × 60 m</span>
+    <div class="stage-tools">
+      <button data-view="plan" aria-pressed="false" title="Top view, like a site plan">Plan</button>
+      <button data-view="front" aria-pressed="false" title="View from the south">Front</button>
+      <button data-view="side" aria-pressed="false" title="View from the east">Side</button>
+      <button data-view="axo" aria-pressed="true" title="3D view">3D</button>
+      <span class="sep"></span>
+      <button id="undoBtn" title="Undo (Ctrl+Z)">↶ Undo</button>
+      <button id="redoBtn" title="Redo (Ctrl+Y)">Redo ↷</button>
+    </div>
+    <div class="legend" id="legend"></div>
+    <label class="sunctl" title="Time of day: move the sun and see the shadows">Sun
+      <input type="range" id="sunRange" min="6" max="20" step="0.25" value="14">
+      <output id="sunOut">14:00</output>
+    </label>
+  </main>
+
+  <aside class="panel" aria-label="AI">
+    <div class="group">
+      <h3 class="panel-title">Tell the AI what to change</h3>
+      <p class="panel-help">Write a request in plain words. The AI edits the model and tells you what it did.</p>
+      <textarea id="cmdInput" rows="3" placeholder="Add a 30 m tower east of the main block"></textarea>
+      <div class="chips" id="cmdChips"></div>
+      <button class="outline" id="cmdBtn">Do it</button>
+      <div id="cmdStatus" class="status" hidden></div>
+      <div class="cmdlog" id="cmdLog"></div>
+    </div>
+    <div class="divider"></div>
+    <div class="group">
+      <h3 class="panel-title">Review the composition</h3>
+      <button class="go" id="analyzeBtn">Ask the AI</button>
+      <div id="aiStatus" class="status" hidden></div>
+    </div>
+    <div id="report" class="group">
+      <p class="empty" id="emptyReport">The AI will score balance, proportion and rhythm, give each volume a function (you'll see it as a color) and suggest a few changes you can apply with one click.</p>
+    </div>
+  </aside>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/TransformControls.js"></script>
+<script>
+// ---------------------------------------------------------------
+// AI SETUP
+// On claude.ai the page uses Claude through the visitor's account.
+// Anywhere else (for example GitHub Pages) it uses Google Gemini.
+// Paste a Gemini API key from https://aistudio.google.com below.
+// ---------------------------------------------------------------
+const GEMINI_KEY = "";
+const GEMINI_MODELS = ["gemini-flash-latest", "gemini-2.5-flash", "gemini-2.0-flash"];
+
+(() => {
+  const $ = (id) => document.getElementById(id);
+  const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+  // ================= Floating pieces on the welcome screen =================
+  const heroStage = $("heroStage");
+  const hr = new THREE.WebGLRenderer({ antialias: true });
+  hr.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  hr.outputEncoding = THREE.sRGBEncoding;
+  hr.toneMapping = THREE.ACESFilmicToneMapping;
+  heroStage.prepend(hr.domElement);
+  const hs = new THREE.Scene();
+  hs.background = new THREE.Color("#131513").convertSRGBToLinear();
+  const hc = new THREE.PerspectiveCamera(32, 1, 0.1, 100);
+  hc.position.set(0, 0, 24);
+  (function makeEnv() {
+    const pm = new THREE.PMREMGenerator(hr);
+    const env = new THREE.Scene();
+    env.add(new THREE.Mesh(new THREE.BoxGeometry(30, 30, 30), new THREE.MeshBasicMaterial({ color: 0x1c1e1c, side: THREE.BackSide })));
+    const panel = (w, h, pos, rot, k) => {
+      const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ color: new THREE.Color(k, k, k), side: THREE.DoubleSide }));
+      m.position.set(...pos); m.rotation.set(...rot); env.add(m);
+    };
+    panel(16, 16, [0, 13, 0], [Math.PI / 2, 0, 0], 3);
+    panel(8, 12, [-13, 2, 4], [0, Math.PI / 2, 0], 1.8);
+    panel(6, 10, [13, 0, -2], [0, -Math.PI / 2, 0], 1.1);
+    hs.environment = pm.fromScene(env, 0.04).texture;
+    pm.dispose();
+  })();
+  const key = new THREE.DirectionalLight(0xffffff, 0.8); key.position.set(6, 10, 8); hs.add(key);
+  function shapeRect(w, h) { const s = new THREE.Shape(); s.moveTo(-w / 2, -h / 2); s.lineTo(w / 2, -h / 2); s.lineTo(w / 2, h / 2); s.lineTo(-w / 2, h / 2); s.closePath(); return s; }
+  function shapeL() { const s = new THREE.Shape(); s.moveTo(-1, -1); s.lineTo(1, -1); s.lineTo(1, -0.2); s.lineTo(-0.2, -0.2); s.lineTo(-0.2, 1); s.lineTo(-1, 1); s.closePath(); return s; }
+  function shapeT() { const s = new THREE.Shape(); s.moveTo(-1.1, 0.25); s.lineTo(-0.35, 0.25); s.lineTo(-0.35, -1); s.lineTo(0.35, -1); s.lineTo(0.35, 0.25); s.lineTo(1.1, 0.25); s.lineTo(1.1, 1); s.lineTo(-1.1, 1); s.closePath(); return s; }
+  function shapeTri() { const s = new THREE.Shape(); s.moveTo(-1, -0.85); s.lineTo(1, -0.85); s.lineTo(0, 0.95); s.closePath(); return s; }
+  function shapeCircle() { const s = new THREE.Shape(); s.absarc(0, 0, 0.85, 0, Math.PI * 2, false); return s; }
+  function shapeArch() { const s = new THREE.Shape(); s.moveTo(-1, -1); s.lineTo(-0.45, -1); s.lineTo(-0.45, 0); s.absarc(0, 0, 0.45, Math.PI, 0, true); s.lineTo(0.45, -1); s.lineTo(1, -1); s.lineTo(1, 0); s.absarc(0, 0, 1, 0, Math.PI, false); s.closePath(); return s; }
+  const outlines = [shapeRect(1.6, 1.6), shapeRect(2.4, 1), shapeL(), shapeT(), shapeTri(), shapeCircle(), shapeArch()];
+  const hgeos = outlines.map((sh, i) => {
+    const g = new THREE.ExtrudeGeometry(sh, { depth: i === 1 ? 1.1 : 0.8, bevelEnabled: true, bevelThickness: 0.16, bevelSize: 0.14, bevelSegments: 5, curveSegments: 28 });
+    g.center(); return g;
+  });
+  const glossy = (c, r = 0.26) => new THREE.MeshPhysicalMaterial({ color: new THREE.Color(c).convertSRGBToLinear(), roughness: r, metalness: 0, clearcoat: 1, clearcoatRoughness: 0.1 });
+  const hmats = [glossy("#C6F432"), glossy("#EDEDE6", 0.3), glossy("#2A2C29", 0.2), glossy("#7C5CFF")];
+  let seed = 11; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  const pieces = [];
+  const matOrder = [1, 2, 0, 1, 2, 1, 3, 2, 1, 0, 2, 1];
+  for (let i = 0; i < 36; i++) {
+    const m = new THREE.Mesh(hgeos[i % hgeos.length], hmats[matOrder[i % matOrder.length]]);
+    const sc = 0.9 + rnd() * 0.9;
+    m.scale.setScalar(sc);
+    let hx = -5 + rnd() * 16, hy = -0.5 + rnd() * 7.5;
+    if (hx < 4 && hy < 2.5) hy += 3;
+    const home = new THREE.Vector3(hx, hy, (rnd() - 0.5) * 6);
+    m.position.copy(home);
+    m.rotation.set(rnd() * 6.28, rnd() * 6.28, rnd() * 6.28);
+    hs.add(m);
+    pieces.push({ m, home, vel: new THREE.Vector3(), spin: new THREE.Vector3((rnd() - .5) * .3, (rnd() - .5) * .3, (rnd() - .5) * .3), phase: rnd() * 10, r: sc * 1.1 });
+  }
+  const mouse = new THREE.Vector3(999, 999, 0);
+  const mouseNDC = new THREE.Vector2();
+  let mouseOn = false;
+  const hray = new THREE.Raycaster();
+  const plane = new THREE.Plane(new THREE.Vector3(0, 0, 1), 0);
+  heroStage.addEventListener("pointermove", (e) => {
+    const r = heroStage.getBoundingClientRect();
+    mouseNDC.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
+    hray.setFromCamera(mouseNDC, hc);
+    hray.ray.intersectPlane(plane, mouse);
+    mouseOn = true;
+  });
+  heroStage.addEventListener("pointerleave", () => { mouseOn = false; mouse.set(999, 999, 0); });
+  function heroResize() {
+    const w = heroStage.clientWidth, h = heroStage.clientHeight; if (!w || !h) return;
+    hr.setSize(w, h, false); hc.aspect = w / h;
+    hc.position.z = w / h < 1 ? 36 : 24;
+    hc.updateProjectionMatrix();
+  }
+  new ResizeObserver(heroResize).observe(heroStage);
+  const clock = new THREE.Clock();
+  const tmp = new THREE.Vector3();
+  let heroScroll = 0;
+  (function heroLoop() {
+    requestAnimationFrame(heroLoop);
+    if (!document.body.classList.contains("is-intro")) return;
+    const dt = Math.min(clock.getDelta(), 0.033);
+    const t = clock.elapsedTime;
+    const spread = heroScroll * 1.5;
+    for (const p of pieces) {
+      tmp.copy(p.home).multiplyScalar(1 + spread);
+      tmp.z += spread * 4;
+      if (!reduceMotion) { tmp.y += Math.sin(t * 0.6 + p.phase) * 0.35; tmp.x += Math.cos(t * 0.4 + p.phase) * 0.25; }
+      const f = tmp.sub(p.m.position).multiplyScalar(2.2);
+      if (mouseOn) {
+        const d = p.m.position.clone().sub(mouse); d.z *= 0.4;
+        const dist = d.length(), R = 4.2;
+        if (dist < R && dist > 0.001) {
+          f.add(d.normalize().multiplyScalar((R - dist) * 26));
+          p.spin.x += (rnd() - 0.5) * 4 * dt; p.spin.y += (rnd() - 0.5) * 4 * dt;
+        }
+      }
+      p.vel.add(f.multiplyScalar(dt));
+      p.vel.multiplyScalar(Math.pow(0.08, dt));
+      p.m.position.addScaledVector(p.vel, dt);
+      p.spin.multiplyScalar(Math.pow(0.6, dt));
+      const base = reduceMotion ? 0 : 0.12;
+      p.m.rotation.x += (p.spin.x + base * 0.5) * dt;
+      p.m.rotation.y += (p.spin.y + base) * dt;
+      p.m.rotation.z += p.spin.z * dt;
+    }
+    for (let i = 0; i < pieces.length; i++) for (let j = i + 1; j < pieces.length; j++) {
+      const a = pieces[i], b = pieces[j];
+      tmp.copy(a.m.position).sub(b.m.position);
+      const d = tmp.length(), min = (a.r + b.r) * 0.62;
+      if (d < min && d > 0.0001) { tmp.multiplyScalar((min - d) / d * 0.5); a.m.position.add(tmp); b.m.position.sub(tmp); }
+    }
+    hc.position.x += ((mouseOn ? mouseNDC.x * 0.8 : 0) - hc.position.x) * 0.04;
+    hc.position.y += ((mouseOn ? mouseNDC.y * 0.5 : 0) - hc.position.y) * 0.04;
+    hc.lookAt(0, 0, 0);
+    hr.render(hs, hc);
+  })();
+
+  // ================= Builder =================
+  const FLOOR = 3.5;
+  const ZONES = {
+    entrance:    { label: "Entrance",         color: "#FF8A4C" },
+    main:        { label: "Main spaces",      color: "#7C5CFF" },
+    public:      { label: "Public area",      color: "#C6F432" },
+    service:     { label: "Service area",     color: "#E8C468" },
+    circulation: { label: "Stairs and lifts", color: "#4FC3F7" },
+    technical:   { label: "Technical rooms",  color: "#8A8F88" },
+  };
+  const NEUTRAL = "#E6E6DF";
+  const ROOF = "#B9BAB2";
+
+  // footprints in unit space (x, z), used for the geometry and for the floor lines
+  const SQUARE = [[-.5, -.5], [.5, -.5], [.5, .5], [-.5, .5]];
+  const LFOOT = [[-.5, -.5], [.5, -.5], [.5, -.1], [-.1, -.1], [-.1, .5], [-.5, .5]];
+  const UFOOT = [[-.5, -.5], [.5, -.5], [.5, .5], [.2, .5], [.2, -.15], [-.2, -.15], [-.2, .5], [-.5, .5]];
+  const CIRCLE = Array.from({ length: 40 }, (_, i) => [Math.cos(i / 40 * Math.PI * 2) * .5, Math.sin(i / 40 * Math.PI * 2) * .5]);
+
+  const SHAPES = {
+    cube:     { label: "Cube",     note: "",       group: "Volumes", dims: [10, 10, 10], foot: SQUARE, icon: '<rect x="4" y="6" width="12" height="12"/><path d="M4 6l4-3h12v12l-4 3M16 6l4-3"/>' },
+    box:      { label: "Block",    note: "",       group: "Volumes", dims: [24, 10.5, 12], foot: SQUARE, icon: '<rect x="2" y="10" width="16" height="8"/><path d="M2 10l4-3h16v8l-4 3M18 10l4-3"/>' },
+    tower:    { label: "Tower",    note: "",       group: "Volumes", dims: [9, 31.5, 9], foot: SQUARE, icon: '<rect x="8" y="2" width="8" height="20"/><path d="M8 7h8M8 12h8M8 17h8"/>' },
+    lwing:    { label: "L-wing",   note: "",       group: "Volumes", dims: [24, 10.5, 24], foot: LFOOT, icon: '<path d="M4 4h6v10h10v6H4z"/>' },
+    ucourt:   { label: "U-court",  note: "",       group: "Volumes", dims: [30, 10.5, 24], foot: UFOOT, icon: '<path d="M3 4h6v10h6V4h6v16H3z"/>' },
+    cylinder: { label: "Cylinder", note: "",       group: "Volumes", dims: [12, 14, 12], foot: CIRCLE, icon: '<ellipse cx="12" cy="6" rx="7" ry="3"/><path d="M5 6v12c0 1.7 3.1 3 7 3s7-1.3 7-3V6"/>' },
+    prism:    { label: "Prism",    note: "gable roof", group: "Roofs", dims: [12, 5, 24], foot: null, roof: true, icon: '<path d="M3 18L12 6l9 12z"/>' },
+    pyramid:  { label: "Pyramid",  note: "hip roof",   group: "Roofs", dims: [12, 6, 12], foot: null, roof: true, icon: '<path d="M12 3l9 16H3z"/><path d="M12 3l-3 16"/>' },
+  };
+  function extrudeFoot(foot) {
+    const s = new THREE.Shape();
+    foot.forEach(([x, z], i) => (i ? s.lineTo(x, z) : s.moveTo(x, z)));
+    s.closePath();
+    const g = new THREE.ExtrudeGeometry(s, { depth: 1, bevelEnabled: false });
+    g.rotateX(Math.PI / 2); g.translate(0, 0.5, 0);
+    return g;
+  }
+  function makeGeometry(type) {
+    if (type === "cylinder") return new THREE.CylinderGeometry(0.5, 0.5, 1, 40);
+    if (type === "pyramid") { const g = new THREE.ConeGeometry(Math.SQRT1_2, 1, 4); g.rotateY(Math.PI / 4); return g; }
+    if (type === "prism") {
+      const s = new THREE.Shape(); s.moveTo(-.5, -.5); s.lineTo(.5, -.5); s.lineTo(0, .5); s.closePath();
+      const g = new THREE.ExtrudeGeometry(s, { depth: 1, bevelEnabled: false }); g.translate(0, 0, -0.5); return g;
+    }
+    if (type === "lwing") return extrudeFoot(LFOOT);
+    if (type === "ucourt") return extrudeFoot(UFOOT);
+    return new THREE.BoxGeometry(1, 1, 1);
+  }
+
+  const stage = $("stage");
+  const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  stage.prepend(renderer.domElement);
+  const scene = new THREE.Scene();
+  scene.background = new THREE.Color("#121412");
+  const camera = new THREE.PerspectiveCamera(45, 1, 0.5, 1000);
+  camera.position.set(52, 44, 62);
+  const orbit = new THREE.OrbitControls(camera, renderer.domElement);
+  orbit.target.set(0, 4, 0);
+  orbit.maxPolarAngle = Math.PI * 0.49;
+  orbit.minDistance = 15; orbit.maxDistance = 220;
+  orbit.enableDamping = true;
+  scene.add(new THREE.HemisphereLight(0xffffff, 0x2a2c29, 0.7));
+  const sun = new THREE.DirectionalLight(0xffffff, 0.85);
+  sun.position.set(40, 70, 30);
+  sun.castShadow = true;
+  sun.shadow.mapSize.set(2048, 2048);
+  Object.assign(sun.shadow.camera, { left: -60, right: 60, top: 60, bottom: -60, near: 1, far: 200 });
+  scene.add(sun);
+  const ground = new THREE.Mesh(new THREE.PlaneGeometry(60, 60), new THREE.MeshStandardMaterial({ color: "#1C1F1C", roughness: 1 }));
+  ground.rotation.x = -Math.PI / 2; ground.receiveShadow = true;
+  scene.add(ground);
+  const grid = new THREE.GridHelper(60, 60, 0x3a3e39, 0x262925);
+  grid.position.y = 0.02;
+  scene.add(grid);
+
+  // ---------- Sun (time of day) ----------
+  const sunWarm = new THREE.Color(0xffb36b), sunWhite = new THREE.Color(0xffffff);
+  function setSun(hour) {
+    const a = (hour - 6) / 12 * Math.PI;
+    const up = Math.max(0.06, Math.sin(Math.min(Math.max(a, 0), Math.PI)));
+    sun.position.set(Math.cos(a) * 80, 8 + up * 80, Math.sin(Math.max(a, 0)) * 45 + 10);
+    sun.intensity = 0.25 + 0.7 * up;
+    sun.color.copy(sunWarm).lerp(sunWhite, Math.min(1, up * 1.6));
+    const hh = Math.floor(hour), mm = Math.round((hour - hh) * 60);
+    $("sunOut").textContent = String(hh).padStart(2, "0") + ":" + String(mm).padStart(2, "0");
+  }
+  $("sunRange").addEventListener("input", (e) => setSun(Number(e.target.value)));
+  setSun(14);
+
+  // ---------- Camera views ----------
+  const VIEWS = { plan: [[0, 110, 0.5], [0, 0, 0]], front: [[0, 18, 95], [0, 8, 0]], side: [[95, 18, 0], [0, 8, 0]], axo: [[52, 44, 62], [0, 4, 0]] };
+  let camTween = null;
+  function markView(name) { document.querySelectorAll(".stage-tools [data-view]").forEach((b) => b.setAttribute("aria-pressed", b.dataset.view === name)); }
+  function flyTo(name) {
+    const v = VIEWS[name]; if (!v) return;
+    camTween = { fp: camera.position.clone(), tp: new THREE.Vector3(...v[0]), ft: orbit.target.clone(), tt: new THREE.Vector3(...v[1]), t: reduceMotion ? 1 : 0 };
+    markView(name);
+  }
+  document.querySelectorAll(".stage-tools [data-view]").forEach((b) => { b.onclick = () => flyTo(b.dataset.view); });
+  orbit.addEventListener("start", () => { if (!camTween) markView(""); });
+
+  // ---------- Size label over the selected volume ----------
+  const dimCanvas = document.createElement("canvas"); dimCanvas.width = 512; dimCanvas.height = 64;
+  const dimTex = new THREE.CanvasTexture(dimCanvas);
+  const dimSprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: dimTex, depthTest: false }));
+  dimSprite.scale.set(17.6, 2.2, 1); dimSprite.renderOrder = 11; dimSprite.visible = false;
+  scene.add(dimSprite);
+  let dimText = "";
+  function updateDims() {
+    const o = selected;
+    if (!o) { dimSprite.visible = false; return; }
+    const m = o.mesh, def = SHAPES[o.type];
+    const t = Math.round(m.scale.x) + " × " + Math.round(m.scale.z) + " × " + (Math.round(m.scale.y * 2) / 2) + " m" + (def.roof ? " · roof" : " · " + Math.max(1, Math.round(m.scale.y / FLOOR)) + " fl.");
+    if (t !== dimText) {
+      dimText = t;
+      const x = dimCanvas.getContext("2d");
+      x.clearRect(0, 0, 512, 64);
+      x.font = "500 26px IBM Plex Mono, Consolas, monospace";
+      const w = Math.min(500, x.measureText(t).width + 28);
+      x.fillStyle = "#C6F432"; x.fillRect((512 - w) / 2, 12, w, 40);
+      x.fillStyle = "#0E0F0E"; x.textAlign = "center"; x.textBaseline = "middle"; x.fillText(t, 256, 33);
+      dimTex.needsUpdate = true;
+    }
+    dimSprite.position.set(m.position.x, m.position.y + m.scale.y / 2 + 5, m.position.z);
+    dimSprite.visible = true;
+  }
+
+  // ---------- Building data ----------
+  function polyArea(f) { let s = 0; for (let i = 0; i < f.length; i++) { const a = f[i], b = f[(i + 1) % f.length]; s += a[0] * b[1] - b[0] * a[1]; } return Math.abs(s) / 2; }
+  function totals() {
+    let gfa = 0, foot = 0, top = 0, floors = 0;
+    objects.forEach((o) => {
+      const m = o.mesh, def = SHAPES[o.type];
+      top = Math.max(top, m.position.y + m.scale.y / 2);
+      if (def.roof) return;
+      const fa = polyArea(def.foot) * m.scale.x * m.scale.z;
+      const base = m.position.y - m.scale.y / 2;
+      gfa += fa * Math.max(1, Math.round(m.scale.y / FLOOR));
+      floors = Math.max(floors, Math.round((base + m.scale.y) / FLOOR));
+      if (base < 0.5) foot += fa;
+    });
+    return { floor_area_m2: Math.round(gfa), footprint_m2: Math.round(foot), site_coverage_pct: Math.round(foot / 3600 * 100), height_m: Math.round(top * 2) / 2, floors };
+  }
+  function updateStats() {
+    const t = totals();
+    const rows = [["Floor area", t.floor_area_m2.toLocaleString("en-US") + " m²"], ["Footprint", t.footprint_m2.toLocaleString("en-US") + " m²"], ["Site coverage", t.site_coverage_pct + " %"], ["Height", t.height_m + " m"], ["Floors", String(t.floors)]];
+    const dl = $("stats"); dl.textContent = "";
+    rows.forEach(([k, v]) => { const dt = document.createElement("dt"); dt.textContent = k; const dd = document.createElement("dd"); dd.textContent = v; dl.append(dt, dd); });
+  }
+
+  const tc = new THREE.TransformControls(camera, renderer.domElement);
+  tc.setTranslationSnap(1);
+  tc.setRotationSnap(THREE.MathUtils.degToRad(15));
+  tc.setScaleSnap(0.05);
+  tc.setSize(0.9);
+  scene.add(tc);
+  let gizmoUsed = false;
+  tc.addEventListener("dragging-changed", (e) => { orbit.enabled = !e.value; if (!e.value) changed(); });
+  tc.addEventListener("mouseDown", () => { gizmoUsed = true; pushHistory(); });
+  tc.addEventListener("objectChange", () => {
+    const o = selected; if (!o) return;
+    o.mesh.scale.x = Math.max(1, Math.round(o.mesh.scale.x));
+    o.mesh.scale.y = Math.max(1, Math.round(o.mesh.scale.y * 2) / 2);
+    o.mesh.scale.z = Math.max(1, Math.round(o.mesh.scale.z));
+    settle(o); fillInputs(); markStale();
+  });
+
+  function resize() {
+    const w = stage.clientWidth, h = stage.clientHeight;
+    if (!w || !h) return;
+    renderer.setSize(w, h, false);
+    camera.aspect = w / h; camera.updateProjectionMatrix();
+  }
+  new ResizeObserver(resize).observe(stage);
+
+  let objects = [];
+  let selected = null;
+  let nextId = 1;
+  const lineMat = new THREE.LineBasicMaterial({ color: 0x0e0f0e, transparent: true, opacity: 0.6 });
+  const floorMat = new THREE.LineBasicMaterial({ color: 0x0e0f0e, transparent: true, opacity: 0.32 });
+
+  function labelSprite(text) {
+    const c = document.createElement("canvas"); c.width = 128; c.height = 64;
+    const x = c.getContext("2d");
+    x.fillStyle = "#0E0F0E";
+    x.fillRect(26, 14, 76, 36);
+    x.fillStyle = "#EDEDE6"; x.font = "500 26px IBM Plex Mono, Consolas, monospace";
+    x.textAlign = "center"; x.textBaseline = "middle"; x.fillText(text, 64, 33);
+    const tex = new THREE.CanvasTexture(c);
+    const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, depthTest: false }));
+    s.scale.set(4.4, 2.2, 1); s.renderOrder = 10;
+    return s;
+  }
+
+  function buildFloors(o) {
+    if (o.floors) { o.mesh.remove(o.floors); o.floors.geometry.dispose(); o.floors = null; }
+    const foot = SHAPES[o.type].foot;
+    const h = o.mesh.scale.y;
+    if (!foot || h < FLOOR * 1.5) { o.builtH = h; return; }
+    const pts = [];
+    for (let k = 1; k * FLOOR < h - 0.6; k++) {
+      const y = (k * FLOOR) / h - 0.5;
+      for (let i = 0; i < foot.length; i++) {
+        const a = foot[i], b = foot[(i + 1) % foot.length];
+        pts.push(a[0], y, a[1], b[0], y, b[1]);
+      }
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute("position", new THREE.Float32BufferAttribute(pts, 3));
+    o.floors = new THREE.LineSegments(g, floorMat);
+    o.mesh.add(o.floors);
+    o.builtH = h;
+  }
+
+  function addObject(type, opts = {}) {
+    const def = SHAPES[type] || SHAPES.box;
+    if (!SHAPES[type]) type = "box";
+    const [w, h, d] = opts.dims || def.dims;
+    const geo = makeGeometry(type);
+    const mesh = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color: def.roof ? ROOF : NEUTRAL, roughness: 0.75, metalness: 0 }));
+    mesh.castShadow = true; mesh.receiveShadow = true;
+    mesh.add(new THREE.LineSegments(new THREE.EdgesGeometry(geo, 20), lineMat));
+    mesh.scale.set(w, h, d);
+    const n = objects.length;
+    const pos = opts.pos || [((n % 5) - 2) * 9, null, ((Math.floor(n / 5) % 3) - 1) * 9];
+    mesh.position.set(pos[0], pos[1] == null ? h / 2 : pos[1], pos[2]);
+    mesh.rotation.y = THREE.MathUtils.degToRad(opts.rot || 0);
+    let id = opts.id;
+    if (!id) id = "V" + nextId++;
+    else { const num = parseInt(id.slice(1), 10); if (num >= nextId) nextId = num + 1; }
+    const o = { id, type, mesh, zone: opts.zone || null, reason: "", label: null, floors: null, builtH: 0 };
+    o.label = labelSprite(o.id);
+    mesh.userData.obj = o;
+    scene.add(mesh); scene.add(o.label);
+    objects.push(o);
+    settle(o);
+    setColor(o);
+    updateCount();
+    return o;
+  }
+
+  function settle(o) {
+    const m = o.mesh;
+    m.position.x = THREE.MathUtils.clamp(m.position.x, -30, 30);
+    m.position.z = THREE.MathUtils.clamp(m.position.z, -30, 30);
+    m.position.y = Math.max(m.position.y, m.scale.y / 2);
+    if (o.builtH !== m.scale.y) buildFloors(o);
+    o.label.position.set(m.position.x, m.position.y + m.scale.y / 2 + 2.2, m.position.z);
+    updateStats();
+    if (o === selected) updateDims();
+  }
+
+  function removeObject(o) {
+    if (selected === o) select(null);
+    scene.remove(o.mesh); scene.remove(o.label);
+    o.mesh.geometry.dispose();
+    objects = objects.filter((x) => x !== o);
+    updateCount(); renderLegend();
+  }
+
+  function setColor(o) {
+    const def = SHAPES[o.type];
+    o.mesh.material.color.set(o.zone && ZONES[o.zone] ? ZONES[o.zone].color : (def.roof ? ROOF : NEUTRAL));
+  }
+
+  function select(o) {
+    if (selected) selected.mesh.material.emissive.set(0x000000);
+    selected = o;
+    if (o) { o.mesh.material.emissive.set(0x4a5a12); o.mesh.material.emissiveIntensity = 0.6; tc.attach(o.mesh); }
+    else tc.detach();
+    $("selTools").hidden = !o;
+    $("selHint").hidden = !!o;
+    $("selId").textContent = o ? o.id + " " + SHAPES[o.type].label.toLowerCase() : "";
+    fillInputs();
+    updateDims();
+  }
+
+  function fillInputs() {
+    if (!selected) return;
+    const m = selected.mesh;
+    $("dimW").value = Math.round(m.scale.x);
+    $("dimH").value = Math.round(m.scale.y * 2) / 2;
+    $("dimD").value = Math.round(m.scale.z);
+    let deg = Math.round(THREE.MathUtils.radToDeg(m.rotation.y));
+    if (deg > 180) deg -= 360; if (deg <= -180) deg += 360;
+    $("rot").value = deg;
+  }
+  function readInputs() {
+    if (!selected) return;
+    pushHistory();
+    const m = selected.mesh;
+    const num = (id, lo, hi, cur) => { const v = parseFloat($(id).value); return isFinite(v) ? THREE.MathUtils.clamp(v, lo, hi) : cur; };
+    const oldH = m.scale.y;
+    m.scale.x = num("dimW", 1, 60, m.scale.x);
+    m.scale.z = num("dimD", 1, 60, m.scale.z);
+    m.scale.y = num("dimH", 1, 80, m.scale.y);
+    m.position.y += (m.scale.y - oldH) / 2;
+    m.rotation.y = THREE.MathUtils.degToRad(num("rot", -180, 180, 0));
+    settle(selected); changed();
+  }
+  ["dimW", "dimH", "dimD", "rot"].forEach((id) => $(id).addEventListener("change", readInputs));
+
+  function setMode(mode) {
+    tc.setMode(mode);
+    tc.showX = mode !== "rotate"; tc.showZ = mode !== "rotate"; tc.showY = true;
+    $("modeMove").setAttribute("aria-pressed", mode === "translate");
+    $("modeRotate").setAttribute("aria-pressed", mode === "rotate");
+    $("modeScale").setAttribute("aria-pressed", mode === "scale");
+  }
+  $("modeMove").onclick = () => setMode("translate");
+  $("modeRotate").onclick = () => setMode("rotate");
+  $("modeScale").onclick = () => setMode("scale");
+  $("delBtn").onclick = () => { if (!selected) return; pushHistory(); removeObject(selected); changed(); };
+  $("dupBtn").onclick = () => {
+    if (!selected) return;
+    pushHistory();
+    const m = selected.mesh;
+    const o = addObject(selected.type, { dims: [m.scale.x, m.scale.y, m.scale.z], pos: [m.position.x + 4, m.position.y, m.position.z + 4], rot: THREE.MathUtils.radToDeg(m.rotation.y) });
+    select(o); changed();
+  };
+
+  const shapesEl = $("shapes");
+  let lastGroup = "";
+  Object.entries(SHAPES).forEach(([type, def]) => {
+    if (def.group !== lastGroup) { const sub = document.createElement("div"); sub.className = "shape-sub"; sub.textContent = def.group; shapesEl.append(sub); lastGroup = def.group; }
+    const b = document.createElement("button");
+    b.className = "shape-btn"; b.type = "button";
+    b.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true">' + def.icon + "</svg>";
+    b.append(def.label);
+    if (def.note) { const s = document.createElement("small"); s.textContent = def.note; b.append(s); }
+    b.onclick = () => {
+      pushHistory();
+      let opts = {};
+      if (def.roof && selected && !SHAPES[selected.type].roof) {
+        // put a roof straight on top of the selected volume
+        const m = selected.mesh;
+        opts = { dims: [Math.round(m.scale.x), def.dims[1], Math.round(m.scale.z)], pos: [m.position.x, m.position.y + m.scale.y / 2 + def.dims[1] / 2, m.position.z], rot: THREE.MathUtils.radToDeg(m.rotation.y) };
+      }
+      const o = addObject(type, opts); select(o); changed();
+    };
+    shapesEl.append(b);
+  });
+
+  const ray = new THREE.Raycaster();
+  const ptr = new THREE.Vector2();
+  let downAt = null;
+  renderer.domElement.addEventListener("pointerdown", (e) => { downAt = [e.clientX, e.clientY]; });
+  renderer.domElement.addEventListener("pointerup", (e) => {
+    if (gizmoUsed) { gizmoUsed = false; return; }
+    if (!downAt || Math.hypot(e.clientX - downAt[0], e.clientY - downAt[1]) > 5) return;
+    const r = renderer.domElement.getBoundingClientRect();
+    ptr.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
+    ray.setFromCamera(ptr, camera);
+    const hit = ray.intersectObjects(objects.map((o) => o.mesh), false)[0];
+    select(hit ? hit.object.userData.obj : null);
+  });
+  window.addEventListener("keydown", (e) => {
+    if (document.body.classList.contains("is-intro")) return;
+    if (e.target && e.target.closest && e.target.closest("input, select, textarea")) return;
+    const mod = e.ctrlKey || e.metaKey;
+    if (mod && e.key.toLowerCase() === "z" && !e.shiftKey) { e.preventDefault(); undo(); return; }
+    if (mod && (e.key.toLowerCase() === "y" || (e.key.toLowerCase() === "z" && e.shiftKey))) { e.preventDefault(); redo(); return; }
+    if ((e.key === "Delete" || e.key === "Backspace") && selected) { pushHistory(); removeObject(selected); changed(); }
+    if (e.key === "Escape") select(null);
+  });
+
+  function updateCount() { $("countChip").textContent = objects.length + (objects.length === 1 ? " volume" : " volumes") + " · site 60 × 60 m"; updateStats(); }
+
+  // ---------- Model state: snapshot, undo/redo, autosave ----------
+  function snapshot() {
+    return {
+      purpose: $("purpose").value,
+      objs: objects.map((o) => ({ id: o.id, type: o.type, zone: o.zone, w: o.mesh.scale.x, h: o.mesh.scale.y, d: o.mesh.scale.z, x: o.mesh.position.x, y: o.mesh.position.y, z: o.mesh.position.z, r: THREE.MathUtils.radToDeg(o.mesh.rotation.y) })),
+    };
+  }
+  function restore(snap) {
+    clearAll();
+    if (snap.purpose) setPurpose(snap.purpose);
+    const n = (v, d) => (isFinite(+v) ? +v : d);
+    (snap.objs || []).slice(0, 200).forEach((s) => {
+      if (!s || typeof s !== "object") return;
+      const id = /^V\d+$/.test(String(s.id)) ? String(s.id) : undefined;
+      const zone = ZONES[s.zone] ? s.zone : null;
+      addObject(String(s.type), { id, zone, dims: [Math.min(60, Math.max(1, n(s.w, 10))), Math.min(80, Math.max(1, n(s.h, 10))), Math.min(60, Math.max(1, n(s.d, 10)))], pos: [n(s.x, 0), n(s.y, 5), n(s.z, 0)], rot: n(s.r, 0) });
+    });
+    renderLegend();
+  }
+  const past = [], future = [];
+  function pushHistory() { past.push(JSON.stringify(snapshot())); if (past.length > 60) past.shift(); future.length = 0; syncUndo(); }
+  function undo() {
+    if (!past.length) return;
+    future.push(JSON.stringify(snapshot()));
+    restore(JSON.parse(past.pop())); syncUndo(); changed(false);
+  }
+  function redo() {
+    if (!future.length) return;
+    past.push(JSON.stringify(snapshot()));
+    restore(JSON.parse(future.pop())); syncUndo(); changed(false);
+  }
+  function syncUndo() { $("undoBtn").disabled = !past.length; $("redoBtn").disabled = !future.length; }
+  $("undoBtn").onclick = undo;
+  $("redoBtn").onclick = redo;
+
+  // ---------- Projects: saved in this browser, plus project files ----------
+  const PKEY = "archi-puzzle-projects-v1";
+  let current = { id: null, name: "Untitled project", saved: false };
+  let saveTimer = null;
+  function readProjects() { try { const r = JSON.parse(localStorage.getItem(PKEY) || "[]"); return Array.isArray(r) ? r : []; } catch (e) { return []; } }
+  function writeProjects(list) { try { localStorage.setItem(PKEY, JSON.stringify(list)); return true; } catch (e) { return false; } }
+  function setSaveState(state) {
+    const s = $("saveState");
+    s.className = "savestate" + (state === "unsaved" ? " warn" : state === "error" ? " err" : "");
+    s.textContent = state === "saved" ? "✓ Saved" : state === "error" ? "Couldn't save in this browser" : "Not saved yet";
+  }
+  function saveProject() {
+    current.name = ($("projName").value || "").trim() || "Untitled project";
+    $("projName").value = current.name;
+    if (!current.id) current.id = "p" + Date.now().toString(36);
+    const list = readProjects();
+    const rec = { id: current.id, name: current.name, updated: Date.now(), count: objects.length, purpose: $("purpose").value, snap: snapshot() };
+    const i = list.findIndex((p) => p.id === current.id);
+    if (i >= 0) list[i] = rec; else list.unshift(rec);
+    if (writeProjects(list)) { current.saved = true; setSaveState("saved"); }
+    else setSaveState("error");
+  }
+  function save() {
+    if (current.saved) { clearTimeout(saveTimer); saveTimer = setTimeout(saveProject, 400); }
+    else setSaveState("unsaved");
+  }
+  function changed(stale = true) { if (stale) markStale(); save(); }
+  $("saveProjBtn").onclick = saveProject;
+  $("projName").addEventListener("change", () => { if (current.saved) saveProject(); else current.name = $("projName").value.trim() || "Untitled project"; });
+  $("projName").addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); saveProject(); } });
+
+  function labelOf(v) { const o = [...$("purpose").options].find((x) => x.value === v); const t = o ? o.textContent : String(v || ""); return t.charAt(0).toUpperCase() + t.slice(1); }
+  function fmtDate(t) { try { return new Date(t).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }); } catch (e) { return ""; } }
+  function renderProjects() {
+    const list = readProjects();
+    const box = $("projList"); box.textContent = "";
+    $("myProjects").hidden = !list.length;
+    list.forEach((p) => {
+      const row = el("div", "proj");
+      const info = el("div", "proj-info");
+      const cnt = Number(p.count) || 0;
+      info.append(el("b", null, String(p.name || "Untitled project")), el("span", null, [labelOf(p.purpose), cnt + (cnt === 1 ? " volume" : " volumes"), "saved " + fmtDate(p.updated)].join(" · ")));
+      const open = el("button", "go", "Open"); open.type = "button"; open.onclick = () => openProject(p);
+      const del = el("button", null, "Delete"); del.type = "button";
+      let armed = null;
+      del.onclick = () => {
+        if (!armed) { del.textContent = "Sure?"; armed = setTimeout(() => { del.textContent = "Delete"; armed = null; }, 3000); return; }
+        clearTimeout(armed);
+        writeProjects(readProjects().filter((x) => x.id !== p.id));
+        if (current.id === p.id) current = { id: null, name: current.name, saved: false };
+        renderProjects();
+      };
+      row.append(info, open, del); box.append(row);
+    });
+  }
+
+  $("exportBtn").onclick = async () => {
+    const name = ($("projName").value || "").trim() || "Untitled project";
+    const data = JSON.stringify({ app: "archi-puzzle-ai", version: 1, name, snap: snapshot() }, null, 1);
+    const fname = (name.replace(/[^a-z0-9\-_ ]/gi, "").trim().replace(/\s+/g, "-").toLowerCase() || "project") + ".json";
+    const dl = await downloadsP;
+    if (dl) { try { await dl.save({ filename: fname, data }); } catch (e) { if (e && e.code !== "declined") setStatus("err", "Couldn't download the file."); } }
+    else {
+      const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([data], { type: "application/json" })); a.download = fname;
+      document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+    }
+  };
+  $("importBtn").onclick = () => $("importFile").click();
+  $("importFile").addEventListener("change", async (e) => {
+    const f = e.target.files && e.target.files[0]; e.target.value = "";
+    if (!f) return;
+    try {
+      const j = JSON.parse(await f.text());
+      const snap = j && j.snap ? j.snap : j;
+      if (!snap || !Array.isArray(snap.objs)) throw new Error("bad");
+      pushHistory(); restore(snap);
+      current = { id: null, name: String(j.name || f.name.replace(/\.json$/i, "")).slice(0, 60), saved: false };
+      $("projName").value = current.name; setSaveState("unsaved");
+      showReport(null); analyzed = false;
+      setStatus("info", "Opened " + f.name + ". Press Save project to keep it in this browser.");
+    } catch (err) { setStatus("err", "That file isn't an Archi Puzzle project."); }
+  });
+
+  function loadExample() {
+    clearAll();
+    addObject("box", { dims: [36, 10.5, 14], pos: [0, null, 0] });
+    addObject("cylinder", { dims: [12, 14, 12], pos: [-23, null, 3] });
+    addObject("tower", { dims: [10, 24.5, 10], pos: [21, null, -3] });
+    addObject("prism", { dims: [14, 5, 36], pos: [0, 13, 0], rot: 90 });
+    addObject("lwing", { dims: [16, 7, 18], pos: [9, null, 16] });
+    select(null);
+  }
+  function clearAll() {
+    [...objects].forEach((o) => { scene.remove(o.mesh); scene.remove(o.label); o.mesh.geometry.dispose(); });
+    objects = []; nextId = 1; select(null); updateCount(); renderLegend();
+  }
+  $("exampleBtn").onclick = () => { pushHistory(); loadExample(); showReport(null); setStatus(null); analyzed = false; changed(false); };
+  let clearArmed = null;
+  $("clearBtn").onclick = () => {
+    const b = $("clearBtn");
+    if (!clearArmed) {
+      b.textContent = "Sure?";
+      clearArmed = setTimeout(() => { b.textContent = "Clear"; clearArmed = null; }, 3000);
+      return;
+    }
+    clearTimeout(clearArmed); clearArmed = null; b.textContent = "Clear";
+    pushHistory(); clearAll(); showReport(null); setStatus(null); analyzed = false; changed(false);
+  };
+
+  (function loop() {
+    requestAnimationFrame(loop);
+    if (document.body.classList.contains("is-intro")) return;
+    if (camTween) {
+      camTween.t = Math.min(1, camTween.t + 0.04);
+      const k = 1 - Math.pow(1 - camTween.t, 3);
+      camera.position.lerpVectors(camTween.fp, camTween.tp, k);
+      orbit.target.lerpVectors(camTween.ft, camTween.tt, k);
+      if (camTween.t >= 1) camTween = null;
+    }
+    orbit.update();
+    renderer.render(scene, camera);
+  })();
+
+  // ================= AI =================
+  const KNOWLEDGE = `Principles of architectural composition:
+- Balance: visual mass is distributed around a main axis or a dominant element; balance can be symmetric or asymmetric (counterweighted). A heavy side with no counterweight is a mistake.
+- Proportion: the size ratios between volumes and to the human scale; ratios close to 1:1.6 (golden ratio), 1:2 and 2:3 work well. Volumes of the same scale with no hierarchy make a composition monotonous.
+- Rhythm: repetition or regular change of elements (heights, spacing, sizes). Random sizes with no system break the rhythm.
+- Dominant and hierarchy: a composition needs one main volume (the dominant) and subordinate volumes.
+- Unity: volumes are tied together by shared axes, heights or by touching; scattered volumes read as separate buildings.
+- One floor is about 3.5 m high.
+Functional zoning rules:
+- School: entrance and public area (lobby, canteen, assembly hall) near the main entrance; classrooms (main spaces) in the quiet part, ideally facing south or east; the gym as a separate volume near the entrance; stairs and lifts are vertical circulation between floors.
+- Residential building: entrance with a lobby on the ground floor; apartments are the main spaces; the stair and lift core is vertical circulation; technical rooms in the basement or on the roof.
+- Museum: entrance with ticket desk and cloakroom; exhibition halls are the main spaces, often with skylights; café and shop are the public area; storage and workshops are the service area.
+- Office building: lobby as the entrance; office floors are the main spaces; meeting rooms and café are the public area; the core with stairs and lifts is vertical circulation; the plant floor holds technical rooms.
+- Library: entrance and lending desk; reading rooms are the main spaces; book storage is the service area; lecture hall and café are the public area.
+- Sports complex: entrance with changing rooms nearby; the main hall or pool is the main space (a large volume); stands and café are the public area; ventilation and water treatment are technical rooms.
+- A tall narrow volume often suits vertical circulation or the dominant; a low long volume suits main spaces; a small volume at the edge suits the entrance or the service area. Roofs belong to the volume they sit on.`;
+
+  const SHAPE_HELP = "cube, box (rectangular block), tower, lwing (L-shaped wing), ucourt (U-shaped block around a courtyard), cylinder, prism (gable roof; its ridge runs along depth_m), pyramid (hip roof)";
+
+  function volumesData() {
+    return objects.map((o) => {
+      const m = o.mesh;
+      let deg = Math.round(THREE.MathUtils.radToDeg(m.rotation.y)); if (deg > 180) deg -= 360;
+      return {
+        id: o.id, shape: o.type,
+        width_m: Math.round(m.scale.x), depth_m: Math.round(m.scale.z), height_m: Math.round(m.scale.y * 2) / 2,
+        floors: SHAPES[o.type].roof ? 0 : Math.max(1, Math.round(m.scale.y / FLOOR)),
+        x_m: Math.round(m.position.x), z_m: Math.round(m.position.z),
+        base_m: Math.round((m.position.y - m.scale.y / 2) * 2) / 2, rotation_deg: deg,
+      };
+    });
+  }
+
+  function reviewPrompt() {
+    return `You are an architect's AI assistant in Archi PUZZLE AI, a 3D builder for architecture students. You will receive a 3D composition (volumes, sizes, positions) and the building type. Evaluate the balance, proportion and rhythm of the composition, propose functional zoning for the volumes, and give 3–5 specific recommendations to improve the form.
+
+Building type: ${$("purpose").value}
+Site: 60×60 m site, center at (0,0), x to the east, z to the south, y up, units in meters. base_m is the height of the bottom of a volume (0 = ground; above 0 means the volume sits on another volume).
+Shapes: ${SHAPE_HELP}.
+
+Composition (JSON):
+${JSON.stringify(volumesData(), null, 1)}
+
+Totals (approximate): ${JSON.stringify(totals())}
+
+Knowledge base:
+${KNOWLEDGE}
+
+Answer rules:
+- Write in English, briefly and specifically, and refer to volumes by id (V1, V2…).
+- Give every volume in the list exactly one zone from: entrance, main, public, service, circulation, technical.
+- Scores are whole numbers from 1 to 10.
+- Recommendations: 3 to 5, each one action with a size or direction that could be carried out on this model (for example: "Raise V3 to 31.5 m so it becomes the dominant").
+
+Reply with only JSON in this shape:
+{"scores":{"balance":{"score":7,"comment":"..."},"proportion":{"score":6,"comment":"..."},"rhythm":{"score":5,"comment":"..."}},"zoning":[{"id":"V1","zone":"main","reason":"..."}],"recommendations":["..."],"summary":"..."}`;
+  }
+
+  function commandPrompt(request) {
+    return `You edit a 3D massing model in Archi PUZZLE AI, a tool for architecture students. Carry out the student's request by returning edit actions.
+
+Building type: ${$("purpose").value}
+Site: 60×60 m, center at (0,0), x to the east, z to the south, y up, units in meters. Keep every volume inside x and z from -30 to 30.
+Shapes you can add: ${SHAPE_HELP}.
+One floor is 3.5 m. base_m is the height of the bottom of a volume: 0 = on the ground. A roof or a volume placed on top of another volume gets base_m = that volume's base_m + height_m and usually the same x_m, z_m, width_m, depth_m and rotation_deg.
+Volumes may touch but should not overlap unless one sits on top of another. "Next to" means touching side by side.
+
+Current volumes (JSON):
+${JSON.stringify(volumesData(), null, 1)}
+Totals (approximate): ${JSON.stringify(totals())}
+
+Student's request: ${JSON.stringify(request)}
+
+Reply with only JSON in this shape:
+{"reply":"One or two sentences in English saying what you changed, or a short question if the request is unclear.","actions":[ ... ]}
+Action formats:
+{"op":"add","shape":"tower","width_m":10,"depth_m":10,"height_m":28,"x_m":20,"z_m":-5,"base_m":0,"rotation_deg":0}
+{"op":"update","id":"V3","height_m":24.5}   (give only the fields that change: width_m, depth_m, height_m, x_m, z_m, base_m, rotation_deg)
+{"op":"delete","id":"V2"}
+Sizes: 1–60 m wide or deep, up to 80 m high. Use the real ids from the list. If nothing should change, return an empty actions list.`;
+  }
+
+  let sampleFn = null;
+  let claudeOff = false;
+  const claudePromise = (window.claude && typeof window.claude.use === "function") ? window.claude.use("sample").catch(() => null) : Promise.resolve(null);
+  function aiAvailable() { return (!!sampleFn && !claudeOff) || !!GEMINI_KEY; }
+  claudePromise.then((fn) => {
+    sampleFn = fn;
+    if (!aiAvailable()) {
+      const msg = "The AI isn't connected here. Open the page on claude.ai while signed in, or add a Gemini key to the page.";
+      setStatus("warn", msg); setCmdStatus("warn", msg);
+      $("analyzeBtn").disabled = true; $("cmdBtn").disabled = true;
+    }
+  });
+
+  async function askGemini(prompt, signal) {
+    let lastErr = null;
+    for (const model of GEMINI_MODELS) {
+      let res;
+      try {
+        res = await fetch("https://generativelanguage.googleapis.com/v1beta/models/" + model + ":generateContent?key=" + encodeURIComponent(GEMINI_KEY), {
+          method: "POST", signal,
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ contents: [{ role: "user", parts: [{ text: prompt }] }], generationConfig: { responseMimeType: "application/json", temperature: 0.4 } }),
+        });
+      } catch (e) {
+        if (e && e.name === "AbortError") throw { code: "cancelled" };
+        throw { code: "upstream_error" };
+      }
+      if (res.status === 404) { lastErr = { code: "upstream_error" }; continue; }
+      if (res.status === 429) throw { code: "rate_limited" };
+      if (res.status === 400 || res.status === 401 || res.status === 403) throw { code: "bad_key" };
+      if (!res.ok) throw { code: "upstream_error" };
+      const data = await res.json();
+      const text = data && data.candidates && data.candidates[0] && data.candidates[0].content && data.candidates[0].content.parts && data.candidates[0].content.parts.map((p) => p.text || "").join("");
+      if (!text) throw { code: "empty_completion" };
+      try { return JSON.parse(text); }
+      catch (e) {
+        const a = text.indexOf("{"), b = text.lastIndexOf("}");
+        if (a >= 0 && b > a) { try { return JSON.parse(text.slice(a, b + 1)); } catch (e2) {} }
+        throw { code: "invalid_json" };
+      }
+    }
+    throw lastErr || { code: "upstream_error" };
+  }
+
+  async function askAI(prompt, signal) {
+    if (sampleFn && !claudeOff) {
+      try { return await sampleFn.json(prompt, { signal, modelTier: "default", cache: false }); }
+      catch (e) {
+        if (GEMINI_KEY && e && PERMANENT.includes(e.code)) { claudeOff = true; return askGemini(prompt, signal); }
+        throw e;
+      }
+    }
+    if (GEMINI_KEY) return askGemini(prompt, signal);
+    throw { code: "no_ai" };
+  }
+
+  const ERR = {
+    not_granted: "The page wasn't allowed to use Claude. Reload and allow it to use the AI.",
+    sampling_disabled: "Claude isn't available on this account.",
+    rate_limited: "Too many requests for now. Try again in a minute.",
+    session_expired: "You've been signed out of Claude. Sign in and try again.",
+    invalid_json: "The answer came back in a strange format. Try once more.",
+    refused: "The AI couldn't do this one. Change the request and try again.",
+    empty_completion: "The answer was empty. Try once more.",
+    prompt_too_large: "That's too many volumes at once. Remove a few.",
+    bad_key: "The Gemini key doesn't work. Check the key in the page code.",
+    no_ai: "The AI isn't connected on this page.",
+  };
+  const PERMANENT = ["not_granted", "sampling_disabled", "not_declared", "capability_disabled", "capability_removed"];
+
+  function statusInto(el, kind, text, spinner) {
+    if (!kind) { el.hidden = true; return; }
+    el.hidden = false;
+    el.className = "status" + (kind === "warn" ? " warn" : kind === "err" ? " err" : "");
+    el.textContent = "";
+    if (spinner) {
+      const w = document.createElement("div"); w.className = "thinking";
+      const s = document.createElement("span"); s.className = "spinner";
+      const t = document.createElement("span"); t.textContent = text;
+      w.append(s, t); el.append(w);
+    } else el.textContent = text;
+  }
+  const setStatus = (k, t, s) => statusInto($("aiStatus"), k, t, s);
+  const setCmdStatus = (k, t, s) => statusInto($("cmdStatus"), k, t, s);
+
+  let analyzed = false;
+  let busy = false;
+  let ctl = null;
+  function markStale() {
+    if (analyzed && !busy) setStatus("warn", "You changed the model since the last review.");
+  }
+
+  // ---------- Review ----------
+  $("analyzeBtn").onclick = async () => {
+    const btn = $("analyzeBtn");
+    if (busy) { ctl && ctl.abort(); return; }
+    if (!aiAvailable()) return;
+    if (!objects.length) { setStatus("warn", "Add at least one volume first."); return; }
+    busy = true; ctl = new AbortController();
+    btn.textContent = "Stop";
+    setStatus("info", "Looking at your model… this takes 10–40 seconds.", true);
+    try {
+      const res = await askAI(reviewPrompt(), ctl.signal);
+      applyReview(res);
+      analyzed = true;
+      setStatus(null);
+      save();
+    } catch (e) {
+      const code = e && e.code;
+      if (code === "cancelled") setStatus("info", "Stopped.");
+      else setStatus("err", ERR[code] || "Couldn't reach the AI. Check your connection and try again.");
+    } finally {
+      busy = false; ctl = null; btn.textContent = "Ask the AI";
+    }
+  };
+
+  function applyReview(res) {
+    if (!res || typeof res !== "object") throw { code: "invalid_json" };
+    const byId = new Map(objects.map((o) => [o.id, o]));
+    objects.forEach((o) => { o.zone = null; o.reason = ""; });
+    (Array.isArray(res.zoning) ? res.zoning : []).forEach((z) => {
+      const o = byId.get(String(z && z.id));
+      if (o && ZONES[z.zone]) { o.zone = z.zone; o.reason = String(z.reason || ""); }
+    });
+    objects.forEach(setColor);
+    renderLegend();
+    showReport(res);
+  }
+
+  function renderLegend() {
+    const el = $("legend"); el.textContent = "";
+    [...new Set(objects.map((o) => o.zone).filter(Boolean))].forEach((z) => {
+      const s = document.createElement("span");
+      const d = document.createElement("i"); d.className = "dot"; d.style.background = ZONES[z].color;
+      s.append(d, ZONES[z].label); el.append(s);
+    });
+  }
+
+  function el(tag, cls, text) { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
+  const emptyText = $("emptyReport").textContent;
+
+  function showReport(res) {
+    const root = $("report"); root.textContent = "";
+    if (!res) { root.append(el("p", "empty", emptyText)); return; }
+    const s = res.scores || {};
+    const box = el("div", "group"); box.append(el("h2", null, "Scores"));
+    const sc = el("div", "scores");
+    [["balance", "Balance"], ["proportion", "Proportion"], ["rhythm", "Rhythm"]].forEach(([k, name]) => {
+      const v = s[k] || {};
+      const n = Math.max(0, Math.min(10, Math.round(Number(v.score) || 0)));
+      const row = el("div", "score");
+      const head = el("div", "score-head"); head.append(el("span", null, name), el("span", null, n + "/10"));
+      const bar = el("div", "bar"); const fill = el("i"); fill.style.width = n * 10 + "%"; bar.append(fill);
+      row.append(head, bar); if (v.comment) row.append(el("p", null, String(v.comment)));
+      sc.append(row);
+    });
+    box.append(sc); root.append(box);
+
+    const zb = el("div", "group"); zb.append(el("h2", null, "What each volume is for"));
+    const zl = el("div", "zones");
+    objects.forEach((o) => {
+      const b = el("button", "zone-row"); b.type = "button";
+      const d = el("span", "dot"); d.style.background = o.zone ? ZONES[o.zone].color : NEUTRAL;
+      const t = el("div"); const title = el("div");
+      title.append(el("b", null, o.id), document.createTextNode(o.zone ? ZONES[o.zone].label : "no zone"));
+      t.append(title); if (o.reason) t.append(el("p", null, o.reason));
+      b.append(d, t); b.onclick = () => select(o);
+      zl.append(b);
+    });
+    zb.append(zl); root.append(zb);
+
+    const recs = Array.isArray(res.recommendations) ? res.recommendations : [];
+    if (recs.length) {
+      const rb = el("div", "group"); rb.append(el("h2", null, "Try this"));
+      const ol = el("ol", "recs");
+      recs.slice(0, 6).forEach((r) => {
+        const li = el("li"); li.append(el("div", null, String(r)));
+        const ab = el("button", "outline", "Apply"); ab.type = "button";
+        ab.onclick = () => runCommand(String(r));
+        li.append(ab); ol.append(li);
+      });
+      rb.append(ol); root.append(rb);
+    }
+    if (res.summary) {
+      const sb = el("div", "group"); sb.append(el("h2", null, "In short"), el("p", "summary", String(res.summary)));
+      root.append(sb);
+    }
+  }
+
+  // ---------- Commands ----------
+  const CHIPS = ["Add a 30 m tower next to V1", "Make V1 one floor higher", "Put a gable roof on V5", "Move V2 closer to V1", "Remove the smallest volume"];
+  CHIPS.forEach((c) => {
+    const b = document.createElement("button"); b.type = "button"; b.textContent = c;
+    b.onclick = () => { $("cmdInput").value = c; $("cmdInput").focus(); };
+    $("cmdChips").append(b);
+  });
+  let cmdBusy = false, cmdCtl = null;
+  $("cmdBtn").onclick = () => runCommand($("cmdInput").value.trim());
+  $("cmdInput").addEventListener("keydown", (e) => { if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); runCommand($("cmdInput").value.trim()); } });
+
+  function logLine(who, text) {
+    const d = el("div", who === "you" ? "you" : "ai");
+    d.append(el("b", null, who === "you" ? "You:" : "AI:"), document.createTextNode(text));
+    $("cmdLog").prepend(d);
+  }
+
+  async function runCommand(text) {
+    const btn = $("cmdBtn");
+    if (cmdBusy) { cmdCtl && cmdCtl.abort(); return; }
+    if (!text) { setCmdStatus("warn", "Write what you want the AI to change first."); $("cmdInput").focus(); return; }
+    if (!aiAvailable()) return;
+    cmdBusy = true; cmdCtl = new AbortController();
+    btn.textContent = "Stop";
+    setCmdStatus("info", "Working on it… usually 10–30 seconds.", true);
+    try {
+      const res = await askAI(commandPrompt(text), cmdCtl.signal);
+      const n = applyActions(res);
+      logLine("ai", String((res && res.reply) || (n ? "Done." : "Nothing to change.")));
+      logLine("you", text);
+      $("cmdInput").value = "";
+      setCmdStatus(n ? "info" : "warn", n ? n + (n === 1 ? " change made. Use Undo if you don't like it." : " changes made. Use Undo if you don't like them.") : "The AI didn't change anything.");
+    } catch (e) {
+      const code = e && e.code;
+      if (code === "cancelled") setCmdStatus("info", "Stopped.");
+      else setCmdStatus("err", ERR[code] || "Couldn't reach the AI. Check your connection and try again.");
+    } finally {
+      cmdBusy = false; cmdCtl = null; btn.textContent = "Do it";
+    }
+  }
+
+  function num(v, lo, hi) { const n = Number(v); return isFinite(n) ? Math.min(hi, Math.max(lo, n)) : null; }
+  function applyActions(res) {
+    if (!res || typeof res !== "object") throw { code: "invalid_json" };
+    const acts = Array.isArray(res.actions) ? res.actions.slice(0, 20) : [];
+    if (!acts.length) return 0;
+    pushHistory();
+    let count = 0;
+    for (const a of acts) {
+      if (!a || typeof a !== "object") continue;
+      const op = String(a.op || "").toLowerCase();
+      if (op === "delete") {
+        const o = objects.find((x) => x.id === String(a.id));
+        if (o) { removeObject(o); count++; }
+      } else if (op === "add") {
+        let type = String(a.shape || "box").toLowerCase().replace(/[^a-z]/g, "");
+        if (type === "block") type = "box";
+        if (type === "lshape" || type === "l") type = "lwing";
+        if (type === "ushape" || type === "u" || type === "courtyard") type = "ucourt";
+        if (type === "gable" || type === "gableroof" || type === "roof") type = "prism";
+        if (!SHAPES[type]) type = "box";
+        const def = SHAPES[type];
+        const w = num(a.width_m, 1, 60) || def.dims[0], h = num(a.height_m, 1, 80) || def.dims[1], d = num(a.depth_m, 1, 60) || def.dims[2];
+        const base = num(a.base_m, 0, 120) || 0;
+        const x = num(a.x_m, -30, 30) ?? 0, z = num(a.z_m, -30, 30) ?? 0;
+        addObject(type, { dims: [w, h, d], pos: [x, base + h / 2, z], rot: num(a.rotation_deg, -180, 180) || 0 });
+        count++;
+      } else if (op === "update") {
+        const o = objects.find((x) => x.id === String(a.id));
+        if (!o) continue;
+        const m = o.mesh;
+        const base = m.position.y - m.scale.y / 2;
+        const w = num(a.width_m, 1, 60), h = num(a.height_m, 1, 80), d = num(a.depth_m, 1, 60);
+        if (w) m.scale.x = w; if (d) m.scale.z = d; if (h) m.scale.y = h;
+        const nb = num(a.base_m, 0, 120);
+        m.position.y = (nb != null ? nb : base) + m.scale.y / 2;
+        const x = num(a.x_m, -30, 30), z = num(a.z_m, -30, 30), r = num(a.rotation_deg, -180, 180);
+        if (x != null) m.position.x = x; if (z != null) m.position.z = z; if (r != null) m.rotation.y = THREE.MathUtils.degToRad(r);
+        settle(o); count++;
+      }
+    }
+    if (selected) fillInputs();
+    if (count) changed(); else past.pop(), syncUndo();
+    return count;
+  }
+
+  // ---------- Save image ----------
+  let downloadsP = (window.claude && window.claude.use) ? window.claude.use("downloads").catch(() => null) : Promise.resolve(null);
+  $("saveBtn").onclick = async () => {
+    const dl = await downloadsP;
+    const wasSel = selected; select(null);
+    renderer.render(scene, camera);
+    renderer.domElement.toBlob(async (blob) => {
+      if (wasSel) select(wasSel);
+      if (!blob) return;
+      if (dl) {
+        try { await dl.save({ filename: "archi-puzzle-model.png", data: blob }); }
+        catch (e) { if (e && e.code !== "declined") setStatus("err", "Couldn't save the image."); }
+      } else {
+        const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = "archi-puzzle-model.png";
+        document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+      }
+    }, "image/png");
+  };
+
+  // ================= Welcome =================
+  const typeGroups = [$("typesIntro"), $("typesEnd")];
+  function setPurpose(v) {
+    $("purpose").value = v;
+    typeGroups.forEach((g) => g.querySelectorAll("button").forEach((b) => b.setAttribute("aria-pressed", b.dataset.v === v)));
+  }
+  typeGroups.forEach((g) => {
+    [...$("purpose").options].forEach((opt) => {
+      const b = document.createElement("button"); b.type = "button"; b.dataset.v = opt.value;
+      b.textContent = opt.textContent.charAt(0).toUpperCase() + opt.textContent.slice(1);
+      b.onclick = () => setPurpose(opt.value);
+      g.append(b);
+    });
+  });
+  $("purpose").addEventListener("change", () => { setPurpose($("purpose").value); markStale(); save(); });
+
+  const zl = $("zoneList");
+  Object.values(ZONES).forEach((z) => {
+    const s = document.createElement("span"); const i = document.createElement("i"); i.style.background = z.color;
+    s.append(i, z.label); zl.append(s);
+  });
+
+  const why = $("why");
+  const words = [];
+  [...why.childNodes].forEach((node) => {
+    const hl = node.nodeType === 1;
+    const frag = document.createDocumentFragment();
+    node.textContent.split(/(\s+)/).forEach((part) => {
+      if (!part) return;
+      if (/^\s+$/.test(part)) { frag.append(part); return; }
+      const sp = document.createElement("span"); sp.className = "w" + (hl ? " hl" : ""); sp.textContent = part;
+      words.push(sp); frag.append(sp);
+    });
+    node.replaceWith(frag);
+  });
+  if (reduceMotion) words.forEach((w) => w.classList.add("on"));
+
+  const reveals = document.querySelectorAll(".reveal");
+  if ("IntersectionObserver" in window && !reduceMotion) {
+    const io = new IntersectionObserver((entries) => entries.forEach((en) => { if (en.isIntersecting) { en.target.classList.add("in"); io.unobserve(en.target); } }), { threshold: 0.15 });
+    reveals.forEach((r) => io.observe(r));
+  } else reveals.forEach((r) => r.classList.add("in"));
+
+  let ticking = false;
+  function onScroll() {
+    if (ticking) return; ticking = true;
+    requestAnimationFrame(() => {
+      ticking = false;
+      if (!document.body.classList.contains("is-intro")) return;
+      const vh = window.innerHeight || 800;
+      heroScroll = Math.max(0, Math.min(1, window.scrollY / (heroStage.offsetHeight || vh)));
+      if (!reduceMotion) {
+        const r = why.getBoundingClientRect();
+        const prog = Math.max(0, Math.min(1, (vh * 0.85 - r.top) / (r.height + vh * 0.35)));
+        const n = Math.round(prog * words.length);
+        words.forEach((w, i) => w.classList.toggle("on", i < n));
+      }
+    });
+  }
+  window.addEventListener("scroll", onScroll, { passive: true });
+  window.addEventListener("resize", onScroll);
+
+  function showIntro() {
+    if (busy && ctl) ctl.abort();
+    if (cmdBusy && cmdCtl) cmdCtl.abort();
+    setPurpose($("purpose").value);
+    clearTimeout(saveTimer); if (current.saved) saveProject();
+    renderProjects();
+    document.body.classList.add("is-intro");
+    clock.getDelta();
+    window.scrollTo(0, 0);
+    heroScroll = 0; onScroll();
+  }
+  function enterBuilder() {
+    renderLegend(); showReport(null); analyzed = false;
+    if (aiAvailable()) { setStatus(null); setCmdStatus(null); }
+    $("cmdLog").textContent = "";
+    past.length = 0; future.length = 0; syncUndo();
+    document.body.classList.remove("is-intro");
+    camTween = null; camera.position.set(52, 44, 62); orbit.target.set(0, 4, 0); markView("axo");
+    resize();
+    window.scrollTo(0, 0);
+  }
+  function startApp(mode) {
+    current = { id: null, name: "Untitled project", saved: false };
+    $("projName").value = current.name;
+    if (mode === "blank") clearAll(); else loadExample();
+    objects.forEach((o) => { o.zone = null; setColor(o); });
+    setSaveState("unsaved");
+    enterBuilder();
+  }
+  function openProject(p) {
+    if (!p || !p.snap) return;
+    restore(p.snap);
+    current = { id: p.id, name: String(p.name || "Untitled project"), saved: true };
+    $("projName").value = current.name;
+    setSaveState("saved");
+    enterBuilder();
+  }
+  $("startExample").onclick = () => startApp("new");
+  $("startBlank").onclick = () => startApp("blank");
+  $("startEnd").onclick = () => startApp("new");
+  $("homeBtn").onclick = showIntro;
+  $("scrollBtn").onclick = () => $("whySection").scrollIntoView({ behavior: reduceMotion ? "auto" : "smooth", block: "start" });
+
+  syncUndo();
+  showIntro();
+})();
+</script>
+</body>
+</html>
