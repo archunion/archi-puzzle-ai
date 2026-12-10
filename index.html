@@ -198,6 +198,15 @@ label.f.inline select { width: auto; }
 .plan-box svg { display: block; width: 100%; height: auto; max-height: 62vh; border-radius: 4px; }
 .plan-rooms { list-style: none; margin: 0; padding: 0; columns: 3 200px; font-size: 12.5px; color: var(--muted); }
 #planBtn { width: 100%; }
+.opts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+.opts[hidden] { display: none; }
+.opt { display: flex; flex-direction: column; gap: 2px; padding: 5px; border: 1px solid var(--line); border-radius: 4px; font-size: 11.5px; color: var(--muted); min-width: 0; }
+.opt.on { border-color: var(--lime); }
+.opt img { width: 100%; aspect-ratio: 8 / 5; object-fit: cover; border-radius: 3px; display: block; margin-bottom: 3px; }
+.opt b { color: var(--ink); font-size: 12.5px; font-weight: 600; }
+.opt .okc { color: var(--lime); }
+.opt .warnc { color: var(--warn); }
+.opt button { margin-top: 4px; padding: 4px 6px; font-size: 12px; }
 .stats dd.over { color: var(--err); }
 .stats dd.ok { color: var(--lime); }
 .checks { list-style: none; margin: 2px 0 0; padding: 0; display: flex; flex-direction: column; gap: 4px; font-size: 12.5px; }
@@ -464,6 +473,7 @@ img { max-width: 100%; }
       <div class="chips" id="briefChips"></div>
       <button class="go" id="genBtn">Design the building</button>
       <div id="genStatus" class="status" hidden></div>
+      <div class="opts" id="genOptions" hidden></div>
     </div>
     <div class="divider"></div>
     <div class="group">
@@ -517,7 +527,7 @@ img { max-width: 100%; }
 // ---------------------------------------------------------------
 const GEMINI_KEY = "";
 const PROXY_URL = "https://white-shadow-5134.derendikmen.workers.dev"; // our Cloudflare Worker (keeps the Gemini key on the server)
-const GEMINI_MODELS = ["gemini-flash-latest", "gemini-2.5-flash", "gemini-2.0-flash"];
+const GEMINI_MODELS = ["gemini-flash-latest", "gemini-flash-lite-latest", "gemini-3.8-flash", "gemini-3.5-flash-lite", "gemini-flash-latest"];
 
 (() => {
   const $ = (id) => document.getElementById(id);
@@ -676,6 +686,8 @@ const GEMINI_MODELS = ["gemini-flash-latest", "gemini-2.5-flash", "gemini-2.0-fl
     cylinder: { label: "Cylinder", note: "",       group: "Volumes", dims: [12, 14, 12], foot: CIRCLE, icon: '<ellipse cx="12" cy="6" rx="7" ry="3"/><path d="M5 6v12c0 1.7 3.1 3 7 3s7-1.3 7-3V6"/>' },
     prism:    { label: "Prism",    note: "gable roof", group: "Roofs", dims: [12, 5, 24], foot: null, roof: true, icon: '<path d="M3 18L12 6l9 12z"/>' },
     pyramid:  { label: "Pyramid",  note: "hip roof",   group: "Roofs", dims: [12, 6, 12], foot: null, roof: true, icon: '<path d="M12 3l9 16H3z"/><path d="M12 3l-3 16"/>' },
+    tree:     { label: "Tree",     note: "6 m crown",  group: "Landscape", dims: [6, 7, 6], foot: null, open: true, plant: true, name: "Tree", icon: '<circle cx="12" cy="9" r="6"/><path d="M12 15v6"/>' },
+    trees:    { label: "Tree row", note: "4 trees",    group: "Landscape", dims: [24, 7, 6], foot: null, open: true, plant: true, name: "Tree row", icon: '<circle cx="6" cy="10" r="3.5"/><circle cx="18" cy="10" r="3.5"/><circle cx="12" cy="9" r="3.5"/><path d="M6 14v6M12 13v7M18 14v6"/>' },
   };
   function extrudeFoot(foot) {
     const s = new THREE.Shape();
@@ -693,7 +705,24 @@ const GEMINI_MODELS = ["gemini-flash-latest", "gemini-2.5-flash", "gemini-2.0-fl
     out.setAttribute("normal", new THREE.Float32BufferAttribute(nor, 3));
     return out;
   }
+  // A tree in a 1×1×1 box: brown trunk, green crown (colours per vertex). A tree row is 4 of them along x.
+  function treeGeo(count) {
+    const parts = [], cols = [];
+    for (let i = 0; i < count; i++) {
+      const x = count === 1 ? 0 : -0.5 + (i + 0.5) / count;
+      const sx = 1 / count;
+      const trunk = new THREE.CylinderGeometry(0.06, 0.08, 0.45, 6).toNonIndexed(); trunk.scale(sx, 1, 1); trunk.translate(x, -0.275, 0);
+      const crown = new THREE.IcosahedronGeometry(0.5, 0); crown.scale(sx, 0.62, 1); crown.translate(x, 0.19, 0);
+      parts.push(trunk, crown); cols.push([0.29, 0.24, 0.19], [0.37, 0.49, 0.27]);
+    }
+    const g = mergeGeos(parts), colour = [];
+    parts.forEach((p, i) => { for (let k = 0; k < p.attributes.position.count; k++) colour.push(...cols[i]); });
+    g.setAttribute("color", new THREE.Float32BufferAttribute(colour, 3));
+    return g;
+  }
   function makeGeometry(type) {
+    if (type === "tree") return treeGeo(1);
+    if (type === "trees") return treeGeo(4);
     if (type === "canopy") {
       const slab = new THREE.BoxGeometry(1, 0.08, 1); slab.translate(0, 0.46, 0);
       const posts = [[-.45, -.4], [.45, -.4], [-.45, .4], [.45, .4]].map(([x, z]) => { const p = new THREE.BoxGeometry(0.035, 0.92, 0.07); p.translate(x, -0.04, z); return p; });
@@ -797,12 +826,8 @@ const GEMINI_MODELS = ["gemini-flash-latest", "gemini-2.5-flash", "gemini-2.0-fl
     const boxes = objects.map(planBox);
     const free = (x, z, r) => !boxes.some((b) => x > b.x0 - r && x < b.x1 + r && z > b.z0 - r && z < b.z1 + r);
     const trees = [];
-    for (let x = -W / 2 + 4; x <= W / 2 - 4; x += 8) for (let z = -D / 2 + 4; z <= D / 2 - 4; z += 8) {
-      const k = x * 13.7 + z * 7.3, jx = x + (hash(k) - 0.5) * 4, jz = z + (hash(k + 1) - 0.5) * 4;
-      if (hash(k + 2) < 0.35) continue;
-      if (free(jx, jz, 4)) trees.push([jx, jz, 2 + hash(k + 3) * 1.4, 2.6 + hash(k + 4) * 1.6]);
-    }
-    for (let x = -L / 2 + 6; x < L / 2; x += 10) trees.push([x, D / 2 + 2.4, 2.2, 3]);
+    // the plot itself stays empty: the student places trees with the Tree buttons. Only the street has a row of trees.
+    for (let x = -L / 2 + 6; x < L / 2; x += 10) if (free(x, D / 2 + 2.4, 3)) trees.push([x, D / 2 + 2.4, 2.2, 3]);
     trees.splice(110);
     const n = Math.max(1, trees.length);
     const tr = new THREE.InstancedMesh(trunkGeo, trunkMat, n), cr = new THREE.InstancedMesh(crownGeo, crownMat, n);
@@ -1138,11 +1163,12 @@ if (o.builtKey !== [m.scale.x, m.scale.y, m.scale.z, o.zone, showDetail].join())
     if (!SHAPES[type]) type = "box";
     const [w, h, d] = opts.dims || def.dims;
     const geo = makeGeometry(type);
-    const mesh = new THREE.Mesh(geo, def.glass ? atriumMat() : new THREE.MeshStandardMaterial({ color: def.roof ? ROOF : NEUTRAL, roughness: 0.75, metalness: 0 }));
+    const mat = def.glass ? atriumMat() : def.plant ? new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, flatShading: true }) : new THREE.MeshStandardMaterial({ color: def.roof ? ROOF : NEUTRAL, roughness: 0.75, metalness: 0 });
+    const mesh = new THREE.Mesh(geo, mat);
     mesh.castShadow = !def.glass; mesh.receiveShadow = true;
     if (!opts.zone && def.zone) opts = { ...opts, zone: def.zone };
     if (!opts.name && def.name) opts = { ...opts, name: def.name };
-    mesh.add(new THREE.LineSegments(new THREE.EdgesGeometry(geo, 20), lineMat));
+    if (!def.plant) mesh.add(new THREE.LineSegments(new THREE.EdgesGeometry(geo, 20), lineMat));
     mesh.scale.set(w, h, d);
     const n = objects.length;
     const pos = opts.pos || [((n % 5) - 2) * 9, null, ((Math.floor(n / 5) % 3) - 1) * 9];
@@ -1153,6 +1179,7 @@ if (o.builtKey !== [m.scale.x, m.scale.y, m.scale.z, o.zone, showDetail].join())
     else { const num = parseInt(id.slice(1), 10); if (num >= nextId) nextId = num + 1; }
     const o = { id, type, mesh, zone: opts.zone || null, name: opts.name ? String(opts.name).slice(0, 40) : "", reason: "", label: null, floors: null, builtH: 0 };
     o.label = labelSprite(o.id);
+    if (def.plant) o.label.visible = false;
     mesh.userData.obj = o;
     scene.add(mesh); scene.add(o.label);
     objects.push(o);
@@ -1186,6 +1213,7 @@ if (o.builtKey !== [m.scale.x, m.scale.y, m.scale.z, o.zone, showDetail].join())
   function setColor(o) {
     const def = SHAPES[o.type];
     // walls stay close to white like a real facade; the purpose shows as a soft tint (and in the legend)
+    if (def.plant) { o.mesh.material.color.set("#ffffff"); scheduleContext(); return; }
     if (def.glass) o.mesh.material.color.set(o.zone && ZONES[o.zone] ? new THREE.Color("#9fc3cf").lerp(new THREE.Color(ZONES[o.zone].color), 0.3) : "#9fc3cf");
     else if (def.roof) o.mesh.material.color.set(o.zone && ZONES[o.zone] && !def.roof ? ZONES[o.zone].color : ROOF);
     else o.mesh.material.color.set(o.zone && ZONES[o.zone] ? new THREE.Color(NEUTRAL).lerp(new THREE.Color(ZONES[o.zone].color), 0.5) : NEUTRAL);
@@ -1286,6 +1314,10 @@ if (o.builtKey !== [m.scale.x, m.scale.y, m.scale.z, o.zone, showDetail].join())
         // put a roof straight on top of the selected volume
         const m = selected.mesh;
         opts = { dims: [Math.round(m.scale.x), def.dims[1], Math.round(m.scale.z)], pos: [m.position.x, m.position.y + m.scale.y / 2 + def.dims[1] / 2, m.position.z], rot: THREE.MathUtils.radToDeg(m.rotation.y) };
+      } else if (def.plant) {
+        // trees go on free ground
+        const p = freeSpot(def.dims[0] + 2, def.dims[2] + 2);
+        if (p) opts = { pos: [p[0], null, p[1]] };
       } else if (def.open && selected && solid(selected)) {
         // a canopy goes in front of the selected volume, on the street side
         const b = planBox(selected);
@@ -1655,7 +1687,7 @@ Functional zoning rules:
 - Sports complex: entrance with changing rooms nearby; the main hall or pool is the main space (a large volume); stands and café are the public area; ventilation and water treatment are technical rooms.
 - A tall narrow volume often suits vertical circulation or the dominant; a low long volume suits main spaces; a small volume at the edge suits the entrance or the service area. Roofs belong to the volume they sit on.`;
 
-  const SHAPE_HELP = "wing (rooms along a corridor, keep it 10–16 m deep), hall (one tall open space such as a gym or exhibition hall), core (stair and lift core, needed in every building of 3 or more floors, put it where wings meet), atrium (glass hall that joins volumes), link (corridor between two volumes), canopy (open entrance roof on posts, no floor area), cube, box (rectangular block), tower, lwing (L-shaped wing), ucourt (U-shaped block around a courtyard), cylinder, prism (gable roof; its ridge runs along depth_m), pyramid (hip roof)";
+  const SHAPE_HELP = "wing (rooms along a corridor, keep it 10–16 m deep), hall (one tall open space such as a gym or exhibition hall), core (stair and lift core, needed in every building of 3 or more floors, put it where wings meet), atrium (glass hall that joins volumes), link (corridor between two volumes), canopy (open entrance roof on posts, no floor area), tree (one tree, about 6 m wide and 7 m high), trees (a row of 4 trees along width_m), cube, box (rectangular block), tower, lwing (L-shaped wing), ucourt (U-shaped block around a courtyard), cylinder, prism (gable roof; its ridge runs along depth_m), pyramid (hip roof)";
 
   function volumesData() {
     return objects.map((o) => {
@@ -1676,7 +1708,7 @@ Functional zoning rules:
 Planning rules: height limit ${site.limH} m including roofs; maximum site coverage ${site.limC} % (ground footprint at most ${Math.round(site.w * site.d * site.limC / 100)} m²).`;
   }
 
-  function generatePrompt(brief) {
+  function generatePrompt(brief, idea) {
     const info = TYPE_INFO[$("purpose").value] || TYPE_INFO.School;
     return `You are an architect making the first massing model for a real project in Archi PUZZLE AI. Design a complete, realistic building for the brief, on the plot, within the rules.
 
@@ -1684,6 +1716,7 @@ Building type: ${$("purpose").value}
 ${siteText()}
 Typical need: about ${info.per} m² of floor area per person (${info.unit}). One floor is 3.5 m; big halls may be 7–14 m high.
 Student's brief: ${brief ? JSON.stringify(brief) : "(none: choose a typical program of a medium size for this building type)"}
+${idea ? "Design idea for this option (follow it clearly, so the options differ): " + idea : ""}
 Shapes you can use: ${SHAPE_HELP}.
 
 Knowledge base:
@@ -1787,7 +1820,9 @@ The request may be a recommendation from an earlier review: carry out every part
 
   async function askGemini(prompt, signal) {
     let lastErr = null;
-    for (const model of GEMINI_MODELS) {
+    for (const [mi, model] of GEMINI_MODELS.entries()) {
+      if (mi) await new Promise((r) => setTimeout(r, 700));   // a short pause before the next model
+      if (signal && signal.aborted) throw { code: "cancelled" };
       let res;
       try {
         const endpoint = PROXY_URL
@@ -1803,7 +1838,7 @@ The request may be a recommendation from an earlier review: carry out every part
         throw { code: "upstream_error" };
       }
       if (res.status === 404 || res.status >= 500) { lastErr = { code: res.status >= 500 ? "busy" : "upstream_error" }; continue; }
-      if (res.status === 429) throw { code: "rate_limited" };
+      if (res.status === 429) { lastErr = { code: "rate_limited" }; continue; }
       if (res.status === 400 || res.status === 401 || res.status === 403) throw { code: "bad_key" };
       if (!res.ok) throw { code: "upstream_error" };
       const data = await res.json();
@@ -2130,6 +2165,33 @@ The request may be a recommendation from an earlier review: carry out every part
   // ---------- Design from a brief ----------
   let genBusy = false, genCtl = null;
   const setGenStatus = (k, t, s) => statusInto($("genStatus"), k, t, s);
+  // Three design ideas: the AI makes one option for each, the student compares and picks.
+  const STRATEGIES = [
+    ["A", "Compact", "Option A, compact: one compact building of wings joined at a central stair core, small footprint, more floors. Leave lots of free ground."],
+    ["B", "Courtyard", "Option B, courtyard: a low building of 2–3 floors wrapped around or beside a courtyard, deep daylight everywhere, a larger footprint."],
+    ["C", "Landmark", "Option C, landmark: a 1–2 floor podium with one clearly taller dominant volume (a tower or a tall hall) that marks the entrance. Stay within the height limit."],
+  ];
+  let genOptions = [];
+  function renderOptions(active) {
+    const box = $("genOptions"); box.textContent = "";
+    box.hidden = !genOptions.length;
+    genOptions.forEach((op, i) => {
+      const card = el("div", "opt" + (i === active ? " on" : ""));
+      const img = document.createElement("img"); img.src = op.thumb; img.alt = "Option " + op.key; card.append(img);
+      card.append(el("b", null, op.key + " · " + op.label));
+      card.append(el("span", null, op.t.floor_area_m2.toLocaleString("en-US") + " m² · " + op.t.floors + " fl."));
+      card.append(el("span", null, "fits " + op.t.fits_people.toLocaleString("en-US") + " " + op.t.people_unit));
+      card.append(el("span", op.probs ? "warnc" : "okc", op.probs ? op.probs + (op.probs === 1 ? " rule note" : " rule notes") : "✓ rules met"));
+      const b = el("button", i === active ? "go" : "outline", i === active ? "In use" : "Use this"); b.type = "button";
+      b.onclick = () => {
+        if (i === active) return;
+        pushHistory(); restore(op.snap); select(null); flyTo("axo"); showReport(null); analyzed = false; lastReview = null; changed();
+        setGenStatus(op.probs ? "warn" : "info", "Option " + op.key + " (" + op.label + "). " + op.reply);
+        renderOptions(i);
+      };
+      card.append(b); box.append(card);
+    });
+  }
   $("genBtn").onclick = async () => {
     const btn = $("genBtn");
     if (genBusy) { genCtl && genCtl.abort(); return; }
@@ -2138,16 +2200,42 @@ The request may be a recommendation from an earlier review: carry out every part
     const brief = $("briefInput").value.trim();
     genBusy = true; genCtl = new AbortController();
     btn.textContent = "Stop";
-    setGenStatus("info", "Designing on your " + site.w + " × " + site.d + " m plot… 20–60 seconds.", true);
+    setGenStatus("info", "Designing 3 options on your " + site.w + " × " + site.d + " m plot… 20–60 seconds.", true);
     try {
-      const res = await askAI(generatePrompt(brief), genCtl.signal);
-      const n = applyActions(res, true);
-      if (!n) { setGenStatus("warn", "The AI didn't return a building. Try again or write the brief differently."); return; }
-      resolveOverlaps();
-      select(null); flyTo("axo");
-      const t = totals(), probs = checks(t);
-      setGenStatus(probs.length ? "warn" : "info", (lastReply ? lastReply + " " : "") + (probs.length ? "Check the rule notes on the left." : "") + " Undo brings back your previous model.");
-      logLine("ai", lastReply || "Designed " + n + " volumes.");
+      // start the three requests a moment apart, so the free AI quota isn't hit all at once
+      const sig = genCtl.signal;
+      const results = await Promise.allSettled(STRATEGIES.map((s, i) => new Promise((r) => setTimeout(r, i * 1500)).then(() => askAI(generatePrompt(brief, s[2]), sig))));
+      if (genCtl.signal.aborted) throw { code: "cancelled" };
+      pushHistory();
+      const keep = past.length;
+      const before = past[past.length - 1];
+      genOptions = [];
+      results.forEach((r, i) => {
+        if (r.status !== "fulfilled") return;
+        let n = 0;
+        try { n = applyActions(r.value, true); } catch (e) { n = 0; }
+        past.length = keep;                       // one undo step for the whole design
+        if (!n) return;
+        resolveOverlaps(); select(null);
+        camTween = null; camera.position.set(52, 44, 62).multiplyScalar(siteK); orbit.target.set(0, 4, 0); orbit.update();
+        clearTimeout(ctxTimer); buildContext();
+        renderer.render(scene, camera);
+        let thumb = "";
+        try { const c = document.createElement("canvas"); c.width = 240; c.height = 150; const g = c.getContext("2d"); const src = renderer.domElement; const s = Math.max(240 / src.width, 150 / src.height); g.drawImage(src, (240 - src.width * s) / 2, (150 - src.height * s) / 2, src.width * s, src.height * s); thumb = c.toDataURL("image/jpeg", 0.8); } catch (e) {}
+        const t = totals();
+        genOptions.push({ key: STRATEGIES[i][0], label: STRATEGIES[i][1], snap: snapshot(), t, probs: checks(t).length, reply: lastReply, thumb });
+      });
+      syncUndo();
+      if (!genOptions.length) {
+        past.pop(); syncUndo(); if (before) restore(JSON.parse(before));
+        const err = results.find((r) => r.status === "rejected");
+        throw (err && err.reason) || { code: "invalid_json" };
+      }
+      restore(genOptions[0].snap); select(null); flyTo("axo"); analyzed = false; lastReview = null; changed();
+      renderOptions(0);
+      const op = genOptions[0];
+      setGenStatus(op.probs ? "warn" : "info", genOptions.length + " options ready. Showing " + op.key + " (" + op.label + "). " + op.reply + " Undo brings back your previous model.");
+      logLine("ai", genOptions.length + " options: " + genOptions.map((o) => o.key + " " + o.label).join(", ") + ".");
       logLine("you", "Design: " + (brief || labelOf($("purpose").value)));
     } catch (e) {
       const code = e && e.code;
@@ -2621,7 +2709,7 @@ Reply with only JSON: {"reply":"one sentence about the layout","rooms":[{"name":
     current = { id: null, name: "Untitled project", saved: false };
     $("projName").value = current.name;
     Object.assign(site, { w: 60, d: 60, limH: 50, limC: 60 }); buildSite(); siteInputs();
-    $("briefInput").value = ""; lastReview = null;
+    $("briefInput").value = ""; lastReview = null; genOptions = []; renderOptions(0);
     if (mode === "blank") { clearAll(); pristineExample = false; } else loadExample();
    setSaveState("unsaved");
     enterBuilder();
@@ -2629,6 +2717,7 @@ Reply with only JSON: {"reply":"one sentence about the layout","rooms":[{"name":
   function openProject(p) {
     if (!p || !p.snap) return;
     restore(p.snap);
+    genOptions = []; renderOptions(0);
     pristineExample = false;
     current = { id: p.id, name: String(p.name || "Untitled project"), saved: true };
     $("projName").value = current.name;
