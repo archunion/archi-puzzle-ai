@@ -201,6 +201,9 @@ label.f { display: flex; flex-direction: column; gap: 3px; font-size: 12px; colo
 .zone-row b { font-family: var(--font-mono); font-weight: 500; margin-right: 6px; }
 ol.recs { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 9px; }
 ol.recs li button { margin-top: 4px; font-size: 12px; padding: 2px 9px; }
+.apply-note { display: block; margin-top: 4px; font-size: 12px; color: var(--lime); }
+.apply-note:empty { display: none; }
+.tp-example { margin: 2px 0 0; font-size: 13.5px; color: var(--lime); max-width: 34em; }
 .empty { color: var(--muted); font-size: 13px; margin: 0; }
 
 @media (max-width: 1000px) {
@@ -236,8 +239,9 @@ img { max-width: 100%; }
         <p>A 3D tool for architecture students. Build a building from simple volumes, then let the AI check the composition, decide what goes where and change the model when you ask it to.</p>
         <div class="typepick">
           <span class="tp-label" id="tpLabelIntro">Building type</span>
-          <p class="tp-help">Choose what you're designing. The AI uses it to decide what each volume should hold, for example classrooms, a lobby or stairs.</p>
+          <p class="tp-help">Choose what you're designing. Each type opens with its own example building, and the AI uses the type to decide what each volume should hold, for example classrooms, a lobby or stairs.</p>
           <div class="types" id="typesIntro" role="group" aria-labelledby="tpLabelIntro"></div>
+          <p class="tp-example" id="tpExampleIntro"></p>
         </div>
       </div>
       <div class="actions">
@@ -306,6 +310,7 @@ img { max-width: 100%; }
     <div class="typepick">
       <span class="tp-label" id="tpLabelEnd">Building type</span>
       <div class="types" id="typesEnd" role="group" aria-labelledby="tpLabelEnd"></div>
+      <p class="tp-example" id="tpExampleEnd"></p>
     </div>
     <button class="go" id="startEnd">Open the builder →</button>
   </section>
@@ -344,6 +349,7 @@ img { max-width: 100%; }
 
     <div class="group">
       <h2>Add a volume</h2>
+      <p class="hint">A new volume goes right next to the selected one. When you move a volume, it snaps to its neighbour.</p>
       <div class="shapes" id="shapes"></div>
     </div>
 
@@ -437,7 +443,8 @@ img { max-width: 100%; }
 // Anywhere else (for example GitHub Pages) it uses Google Gemini.
 // Paste a Gemini API key from https://aistudio.google.com below.
 // ---------------------------------------------------------------
-const GEMINI_KEY = "AQ.Ab8RN6JFeRDwaZxBp1HXbTZ-F4xhyOzUAr2lkYjxwTutsxA-YQ";
+const GEMINI_KEY = "";
+const PROXY_URL = "https://white-shadow-5134.derendikmen.workers.dev"; // our Cloudflare Worker (keeps the Gemini key on the server)
 const GEMINI_MODELS = ["gemini-flash-latest", "gemini-2.5-flash", "gemini-2.0-flash"];
 
 (() => {
@@ -721,7 +728,42 @@ const GEMINI_MODELS = ["gemini-flash-latest", "gemini-2.5-flash", "gemini-2.0-fl
   tc.setSize(0.9);
   scene.add(tc);
   let gizmoUsed = false;
-  tc.addEventListener("dragging-changed", (e) => { orbit.enabled = !e.value; if (!e.value) changed(); });
+  tc.addEventListener("dragging-changed", (e) => {
+    orbit.enabled = !e.value;
+    if (!e.value) { if (selected && tc.mode === "translate") snapToNeighbors(selected); changed(); }
+  });
+
+  // ---------- Placing helpers: free spot on the site, and snapping to neighbours ----------
+  function boxOf(o) {
+    const m = o.mesh;
+    return { x0: m.position.x - m.scale.x / 2, x1: m.position.x + m.scale.x / 2, z0: m.position.z - m.scale.z / 2, z1: m.position.z + m.scale.z / 2, y0: m.position.y - m.scale.y / 2, y1: m.position.y + m.scale.y / 2 };
+  }
+  function freeSpot(w, d) {
+    const taken = objects.filter((o) => !SHAPES[o.type].roof).map(boxOf);
+    for (let r = 0; r <= 30; r += 2) {
+      for (let dx = -r; dx <= r; dx += 2) for (let dz = -r; dz <= r; dz += 2) {
+        if (Math.max(Math.abs(dx), Math.abs(dz)) !== r) continue;
+        const a = { x0: dx - w / 2, x1: dx + w / 2, z0: dz - d / 2, z1: dz + d / 2 };
+        if (a.x0 < -30 || a.x1 > 30 || a.z0 < -30 || a.z1 > 30) continue;
+        if (!taken.some((b) => a.x0 < b.x1 && b.x0 < a.x1 && a.z0 < b.z1 && b.z0 < a.z1)) return [dx, dz];
+      }
+    }
+    return null;
+  }
+  function snapToNeighbors(o) {
+    const a = boxOf(o), SNAP = 2;
+    let best = null;
+    const consider = (axis, d) => { if (Math.abs(d) < SNAP && (!best || Math.abs(d) < Math.abs(best.d))) best = { axis, d }; };
+    objects.forEach((p) => {
+      if (p === o || SHAPES[p.type].roof) return;
+      const b = boxOf(p);
+      if (!(a.y0 < b.y1 && b.y0 < a.y1)) return;           // only volumes at the same height
+      const overlapZ = a.z0 < b.z1 && b.z0 < a.z1, overlapX = a.x0 < b.x1 && b.x0 < a.x1;
+      if (overlapZ) { consider("x", b.x0 - a.x1); consider("x", b.x1 - a.x0); }
+      if (overlapX) { consider("z", b.z0 - a.z1); consider("z", b.z1 - a.z0); }
+    });
+    if (best) { o.mesh.position[best.axis] += best.d; settle(o); fillInputs(); }
+  }
   tc.addEventListener("mouseDown", () => { gizmoUsed = true; pushHistory(); });
   tc.addEventListener("objectChange", () => {
     const o = selected; if (!o) return;
@@ -901,6 +943,15 @@ const GEMINI_MODELS = ["gemini-flash-latest", "gemini-2.5-flash", "gemini-2.0-fl
         // put a roof straight on top of the selected volume
         const m = selected.mesh;
         opts = { dims: [Math.round(m.scale.x), def.dims[1], Math.round(m.scale.z)], pos: [m.position.x, m.position.y + m.scale.y / 2 + def.dims[1] / 2, m.position.z], rot: THREE.MathUtils.radToDeg(m.rotation.y) };
+      } else if (!def.roof && selected && !SHAPES[selected.type].roof) {
+        // place the new volume right next to the selected one (east side, or west if there is no room)
+        const m = selected.mesh, w = def.dims[0];
+        let x = m.position.x + m.scale.x / 2 + w / 2;
+        if (x + w / 2 > 30) x = m.position.x - m.scale.x / 2 - w / 2;
+        opts = { pos: [x, null, m.position.z] };
+      } else if (!def.roof) {
+        const p = freeSpot(def.dims[0], def.dims[2]);
+        if (p) opts = { pos: [p[0], null, p[1]] };
       }
       const o = addObject(type, opts); select(o); changed();
     };
@@ -993,7 +1044,7 @@ const GEMINI_MODELS = ["gemini-flash-latest", "gemini-2.5-flash", "gemini-2.0-fl
     if (current.saved) { clearTimeout(saveTimer); saveTimer = setTimeout(saveProject, 400); }
     else setSaveState("unsaved");
   }
-  function changed(stale = true) { if (stale) markStale(); save(); }
+  function changed(stale = true) { pristineExample = false; if (stale) markStale(); save(); }
   $("saveProjBtn").onclick = saveProject;
   $("projName").addEventListener("change", () => { if (current.saved) saveProject(); else current.name = $("projName").value.trim() || "Untitled project"; });
   $("projName").addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); saveProject(); } });
@@ -1050,20 +1101,60 @@ const GEMINI_MODELS = ["gemini-flash-latest", "gemini-2.5-flash", "gemini-2.0-fl
     } catch (err) { setStatus("err", "That file isn't an Archi Puzzle project."); }
   });
 
+  // One example per building type: [shape, [width, height, depth], [x, centerY or null for ground, z], rotation]
+  const EXAMPLES = {
+    "School": [
+      ["box", [36, 10.5, 14], [0, null, 0]],          // classrooms
+      ["cylinder", [12, 14, 12], [-23, null, 3]],     // assembly hall
+      ["tower", [10, 24.5, 10], [21, null, -3]],      // stairs and lifts
+      ["prism", [14, 5, 36], [0, 13, 0], 90],         // roof over classrooms
+      ["lwing", [16, 7, 18], [9, null, 16]],          // entrance and canteen
+    ],
+    "Residential building": [
+      ["box", [36, 31.5, 12], [-6, null, -8]],        // 9-storey apartment slab
+      ["tower", [12, 45.5, 12], [20, null, 6]],       // 13-storey point tower
+      ["pyramid", [12, 4, 12], [20, 47.5, 6]],        // tower roof
+      ["box", [10, 3.5, 8], [5, null, 3]],            // entrance lobby
+      ["lwing", [14, 10.5, 14], [-18, null, 14]],     // low townhouses
+    ],
+    "Museum": [
+      ["ucourt", [36, 10.5, 28], [0, null, -6]],      // galleries around a courtyard
+      ["pyramid", [10, 7, 10], [0, null, 2]],         // glass entrance pyramid
+      ["cylinder", [12, 14, 12], [-23, null, 16]],    // café rotunda
+      ["box", [14, 7, 10], [22, null, 17]],           // storage and workshops
+    ],
+    "Office building": [
+      ["box", [40, 7, 26], [0, null, 2]],             // 2-storey podium
+      ["tower", [18, 42, 18], [8, 28, -2]],           // 12-storey office tower on the podium
+      ["cylinder", [10, 7, 10], [-12, 10.5, 2]],      // rooftop meeting rooms
+      ["box", [8, 3.5, 6], [-14, null, 19]],          // entrance pavilion
+    ],
+    "Library": [
+      ["box", [30, 10.5, 22], [-4, null, -4]],        // reading rooms
+      ["prism", [22, 5, 30], [-4, 13, -4], 90],       // gable roof with skylights
+      ["cylinder", [16, 14, 16], [19, null, 6]],      // round reading hall
+      ["tower", [12, 17.5, 12], [-24, null, -21]],    // book storage tower
+      ["box", [10, 4, 6], [-4, null, 10]],            // entrance and lending desk
+    ],
+    "Sports complex": [
+      ["box", [44, 14, 30], [0, null, -8]],           // main sports hall
+      ["prism", [30, 6, 44], [0, 17, -8], 90],        // hall roof
+      ["box", [24, 7, 12], [-8, null, 14]],           // entrance and changing rooms
+      ["cylinder", [12, 10.5, 12], [16, null, 15]],   // café and stands
+    ],
+  };
+  let pristineExample = false;
   function loadExample() {
     clearAll();
-    addObject("box", { dims: [36, 10.5, 14], pos: [0, null, 0] });
-    addObject("cylinder", { dims: [12, 14, 12], pos: [-23, null, 3] });
-    addObject("tower", { dims: [10, 24.5, 10], pos: [21, null, -3] });
-    addObject("prism", { dims: [14, 5, 36], pos: [0, 13, 0], rot: 90 });
-    addObject("lwing", { dims: [16, 7, 18], pos: [9, null, 16] });
+    (EXAMPLES[$("purpose").value] || EXAMPLES.School).forEach(([type, dims, pos, rot]) => addObject(type, { dims, pos, rot: rot || 0 }));
     select(null);
+    pristineExample = true;
   }
   function clearAll() {
     [...objects].forEach((o) => { scene.remove(o.mesh); scene.remove(o.label); o.mesh.geometry.dispose(); });
     objects = []; nextId = 1; select(null); updateCount(); renderLegend();
   }
-  $("exampleBtn").onclick = () => { pushHistory(); loadExample(); showReport(null); setStatus(null); analyzed = false; changed(false); };
+  $("exampleBtn").onclick = () => { pushHistory(); loadExample(); showReport(null); setStatus(null); analyzed = false; save(); };
   let clearArmed = null;
   $("clearBtn").onclick = () => {
     const b = $("clearBtn");
@@ -1169,17 +1260,20 @@ Action formats:
 {"op":"add","shape":"tower","width_m":10,"depth_m":10,"height_m":28,"x_m":20,"z_m":-5,"base_m":0,"rotation_deg":0}
 {"op":"update","id":"V3","height_m":24.5}   (give only the fields that change: width_m, depth_m, height_m, x_m, z_m, base_m, rotation_deg)
 {"op":"delete","id":"V2"}
-Sizes: 1–60 m wide or deep, up to 80 m high. Use the real ids from the list. If nothing should change, return an empty actions list.`;
+Sizes: 1–60 m wide or deep, up to 80 m high. Use the real ids from the list and exactly the keys shown above ("op", "id", "shape", "width_m", "depth_m", "height_m", "x_m", "z_m", "base_m", "rotation_deg"). Give only fields that change, never null.
+The request may be a recommendation from an earlier review: carry out every part of it that is still different in the current model (for example move a volume AND add the connecting link it mentions). If a part is already true, skip it and say so in "reply". Return an empty actions list only if nothing at all needs to change, and then explain why in "reply".`;
   }
 
   let sampleFn = null;
   let claudeOff = false;
   const claudePromise = (window.claude && typeof window.claude.use === "function") ? window.claude.use("sample").catch(() => null) : Promise.resolve(null);
-  function aiAvailable() { return (!!sampleFn && !claudeOff) || !!GEMINI_KEY; }
+  const HAS_GEMINI = !!(PROXY_URL || GEMINI_KEY);
+  function aiAvailable() { return (!!sampleFn && !claudeOff) || HAS_GEMINI; }
   claudePromise.then((fn) => {
     sampleFn = fn;
     if (!aiAvailable()) {
-      const msg = "The AI isn't connected here. Open the page on claude.ai while signed in, or add a Gemini key to the page.";
+      const diag = !window.claude ? "no-runtime" : (typeof window.claude.use !== "function" ? "no-use" : "sample-null");
+      const msg = "The AI isn't connected here. Open the page on claude.ai while signed in. (code: " + diag + ")";
       setStatus("warn", msg); setCmdStatus("warn", msg);
       $("analyzeBtn").disabled = true; $("cmdBtn").disabled = true;
     }
@@ -1190,7 +1284,10 @@ Sizes: 1–60 m wide or deep, up to 80 m high. Use the real ids from the list. I
     for (const model of GEMINI_MODELS) {
       let res;
       try {
-        res = await fetch("https://generativelanguage.googleapis.com/v1beta/models/" + model + ":generateContent?key=" + encodeURIComponent(GEMINI_KEY), {
+        const endpoint = PROXY_URL
+          ? PROXY_URL.replace(/\/$/, "") + "/?model=" + encodeURIComponent(model)
+          : "https://generativelanguage.googleapis.com/v1beta/models/" + model + ":generateContent?key=" + encodeURIComponent(GEMINI_KEY);
+        res = await fetch(endpoint, {
           method: "POST", signal,
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ contents: [{ role: "user", parts: [{ text: prompt }] }], generationConfig: { responseMimeType: "application/json", temperature: 0.4 } }),
@@ -1220,11 +1317,11 @@ Sizes: 1–60 m wide or deep, up to 80 m high. Use the real ids from the list. I
     if (sampleFn && !claudeOff) {
       try { return await sampleFn.json(prompt, { signal, modelTier: "default", cache: false }); }
       catch (e) {
-        if (GEMINI_KEY && e && PERMANENT.includes(e.code)) { claudeOff = true; return askGemini(prompt, signal); }
+        if (HAS_GEMINI && e && PERMANENT.includes(e.code)) { claudeOff = true; return askGemini(prompt, signal); }
         throw e;
       }
     }
-    if (GEMINI_KEY) return askGemini(prompt, signal);
+    if (HAS_GEMINI) return askGemini(prompt, signal);
     throw { code: "no_ai" };
   }
 
@@ -1350,8 +1447,20 @@ Sizes: 1–60 m wide or deep, up to 80 m high. Use the real ids from the list. I
       recs.slice(0, 6).forEach((r) => {
         const li = el("li"); li.append(el("div", null, String(r)));
         const ab = el("button", "outline", "Apply"); ab.type = "button";
-        ab.onclick = () => runCommand(String(r));
-        li.append(ab); ol.append(li);
+        const note = el("span", "apply-note");
+        ab.onclick = async () => {
+          if (ab.disabled) return;
+          if (cmdBusy) { note.textContent = "Wait for the current change to finish."; return; }
+          ab.disabled = true; ab.textContent = "Applying…";
+          note.textContent = "The AI is changing the model, 10–30 seconds.";
+          const n = await runCommand(String(r), true);
+          if (n > 0) { ab.textContent = "✓ Applied"; note.textContent = n + (n === 1 ? " change made. Undo brings it back." : " changes made. Undo brings them back."); }
+          else {
+            ab.disabled = false; ab.textContent = "Apply";
+            note.textContent = n === 0 ? "Nothing changed. " + (lastReply ? "AI: " + lastReply : "The model may already match this suggestion.") : "It didn't work this time. Try again.";
+          }
+        };
+        li.append(ab, note); ol.append(li);
       });
       rb.append(ol); root.append(rb);
     }
@@ -1378,11 +1487,11 @@ Sizes: 1–60 m wide or deep, up to 80 m high. Use the real ids from the list. I
     $("cmdLog").prepend(d);
   }
 
-  async function runCommand(text) {
+  async function runCommand(text, fromApply = false) {
     const btn = $("cmdBtn");
-    if (cmdBusy) { cmdCtl && cmdCtl.abort(); return; }
-    if (!text) { setCmdStatus("warn", "Write what you want the AI to change first."); $("cmdInput").focus(); return; }
-    if (!aiAvailable()) return;
+    if (cmdBusy) { if (!fromApply && cmdCtl) cmdCtl.abort(); return -1; }
+    if (!text) { setCmdStatus("warn", "Write what you want the AI to change first."); $("cmdInput").focus(); return -1; }
+    if (!aiAvailable()) return -1;
     cmdBusy = true; cmdCtl = new AbortController();
     btn.textContent = "Stop";
     setCmdStatus("info", "Working on it… usually 10–30 seconds.", true);
@@ -1393,25 +1502,55 @@ Sizes: 1–60 m wide or deep, up to 80 m high. Use the real ids from the list. I
       logLine("you", text);
       $("cmdInput").value = "";
       setCmdStatus(n ? "info" : "warn", n ? n + (n === 1 ? " change made. Use Undo if you don't like it." : " changes made. Use Undo if you don't like them.") : "The AI didn't change anything.");
+      return n;
     } catch (e) {
       const code = e && e.code;
       if (code === "cancelled") setCmdStatus("info", "Stopped.");
       else setCmdStatus("err", ERR[code] || "Couldn't reach the AI. Check your connection and try again.");
+      return -1;
     } finally {
       cmdBusy = false; cmdCtl = null; btn.textContent = "Do it";
     }
   }
 
-  function num(v, lo, hi) { const n = Number(v); return isFinite(n) ? Math.min(hi, Math.max(lo, n)) : null; }
+  function num(v, lo, hi) {
+    if (v == null || v === "" || typeof v === "boolean") return null;
+    const n = parseFloat(v);
+    return isFinite(n) ? Math.min(hi, Math.max(lo, n)) : null;
+  }
+  // The AI sometimes words its actions a little differently; accept the common variants.
+  function pick(a, keys) { for (const k of keys) if (a[k] != null && a[k] !== "") return a[k]; return null; }
+  function normAction(raw) {
+    if (!raw || typeof raw !== "object") return null;
+    const inner = raw.changes || raw.fields || raw.set || raw.values || raw.properties || raw.params || {};
+    const pos = raw.position || inner.position || {};
+    const a = Object.assign({}, typeof inner === "object" ? inner : {}, raw);
+    let op = String(pick(a, ["op", "action", "operation", "kind", "verb"]) || "").toLowerCase();
+    if (!op && typeof a.type === "string" && /^(update|modify|edit|change|move|resize|add|create|new|delete|remove)/i.test(a.type)) { op = a.type.toLowerCase(); a.type = null; }
+    if (/^(update|modify|edit|change|move|resize|set|scale|raise|lower|rotate|extend|shift)/.test(op)) op = "update";
+    else if (/^(add|create|new|insert|place)/.test(op)) op = "add";
+    else if (/^(delete|remove|destroy|drop)/.test(op)) op = "delete";
+    let id = pick(a, ["id", "target", "volume", "volume_id", "target_id", "ref"]);
+    if (id != null) { id = String(id).trim().toUpperCase(); if (/^\d+$/.test(id)) id = "V" + id; }
+    return {
+      op, id,
+      shape: pick(a, ["shape", "type", "kind_of_volume"]),
+      width_m: pick(a, ["width_m", "width", "w"]), depth_m: pick(a, ["depth_m", "depth", "d", "length_m", "length"]), height_m: pick(a, ["height_m", "height", "h"]),
+      x_m: pick(a, ["x_m", "x"]) ?? (pos.x ?? null), z_m: pick(a, ["z_m", "z"]) ?? (pos.z ?? null),
+      base_m: pick(a, ["base_m", "base", "y_m", "elevation_m", "elevation"]), rotation_deg: pick(a, ["rotation_deg", "rotation", "rot", "angle"]),
+    };
+  }
+  let lastReply = "";
   function applyActions(res) {
     if (!res || typeof res !== "object") throw { code: "invalid_json" };
-    const acts = Array.isArray(res.actions) ? res.actions.slice(0, 20) : [];
+    lastReply = String(res.reply || res.message || res.explanation || "");
+    const list = Array.isArray(res) ? res : (res.actions || res.changes || res.edits || res.operations || []);
+    const acts = (Array.isArray(list) ? list : [list]).slice(0, 20).map(normAction).filter(Boolean);
     if (!acts.length) return 0;
     pushHistory();
     let count = 0;
     for (const a of acts) {
-      if (!a || typeof a !== "object") continue;
-      const op = String(a.op || "").toLowerCase();
+      const op = a.op;
       if (op === "delete") {
         const o = objects.find((x) => x.id === String(a.id));
         if (o) { removeObject(o); count++; }
@@ -1432,6 +1571,7 @@ Sizes: 1–60 m wide or deep, up to 80 m high. Use the real ids from the list. I
         const o = objects.find((x) => x.id === String(a.id));
         if (!o) continue;
         const m = o.mesh;
+        const before = [m.scale.x, m.scale.y, m.scale.z, m.position.x, m.position.y, m.position.z, m.rotation.y].map((v) => Math.round(v * 100)).join(",");
         const base = m.position.y - m.scale.y / 2;
         const w = num(a.width_m, 1, 60), h = num(a.height_m, 1, 80), d = num(a.depth_m, 1, 60);
         if (w) m.scale.x = w; if (d) m.scale.z = d; if (h) m.scale.y = h;
@@ -1439,7 +1579,9 @@ Sizes: 1–60 m wide or deep, up to 80 m high. Use the real ids from the list. I
         m.position.y = (nb != null ? nb : base) + m.scale.y / 2;
         const x = num(a.x_m, -30, 30), z = num(a.z_m, -30, 30), r = num(a.rotation_deg, -180, 180);
         if (x != null) m.position.x = x; if (z != null) m.position.z = z; if (r != null) m.rotation.y = THREE.MathUtils.degToRad(r);
-        settle(o); count++;
+        settle(o);
+        const after = [m.scale.x, m.scale.y, m.scale.z, m.position.x, m.position.y, m.position.z, m.rotation.y].map((v) => Math.round(v * 100)).join(",");
+        if (after !== before) count++;
       }
     }
     if (selected) fillInputs();
@@ -1468,8 +1610,17 @@ Sizes: 1–60 m wide or deep, up to 80 m high. Use the real ids from the list. I
 
   // ================= Welcome =================
   const typeGroups = [$("typesIntro"), $("typesEnd")];
+  const EXAMPLE_NOTES = {
+    "School": "You'll start from a school: a classroom block, a round assembly hall, a stair tower and an entrance wing.",
+    "Residential building": "You'll start from housing: a 9-storey apartment block, a 13-storey tower, a lobby and low townhouses.",
+    "Museum": "You'll start from a museum: galleries around a courtyard, a glass entrance pyramid, a café rotunda and workshops.",
+    "Office building": "You'll start from an office: a 2-storey podium with a 12-storey tower, rooftop meeting rooms and an entrance pavilion.",
+    "Library": "You'll start from a library: reading rooms under a gable roof, a round reading hall, a book storage tower and an entrance.",
+    "Sports complex": "You'll start from a sports complex: a large hall with a roof, changing rooms and a café with stands.",
+  };
   function setPurpose(v) {
     $("purpose").value = v;
+    ["tpExampleIntro", "tpExampleEnd"].forEach((id) => { $(id).textContent = (EXAMPLE_NOTES[v] || "") + " You can change everything."; });
     typeGroups.forEach((g) => g.querySelectorAll("button").forEach((b) => b.setAttribute("aria-pressed", b.dataset.v === v)));
   }
   typeGroups.forEach((g) => {
@@ -1480,7 +1631,16 @@ Sizes: 1–60 m wide or deep, up to 80 m high. Use the real ids from the list. I
       g.append(b);
     });
   });
-  $("purpose").addEventListener("change", () => { setPurpose($("purpose").value); markStale(); save(); });
+  $("purpose").addEventListener("change", () => {
+    setPurpose($("purpose").value);
+    if (pristineExample && !document.body.classList.contains("is-intro")) {
+      pushHistory(); loadExample(); showReport(null); analyzed = false;
+      setStatus("info", "Loaded the " + labelOf($("purpose").value).toLowerCase() + " example. Change it or start from Clear.");
+      save();
+      return;
+    }
+    markStale(); save();
+  });
 
   const zl = $("zoneList");
   Object.values(ZONES).forEach((z) => {
@@ -1552,7 +1712,7 @@ Sizes: 1–60 m wide or deep, up to 80 m high. Use the real ids from the list. I
   function startApp(mode) {
     current = { id: null, name: "Untitled project", saved: false };
     $("projName").value = current.name;
-    if (mode === "blank") clearAll(); else loadExample();
+    if (mode === "blank") { clearAll(); pristineExample = false; } else loadExample();
     objects.forEach((o) => { o.zone = null; setColor(o); });
     setSaveState("unsaved");
     enterBuilder();
@@ -1560,6 +1720,7 @@ Sizes: 1–60 m wide or deep, up to 80 m high. Use the real ids from the list. I
   function openProject(p) {
     if (!p || !p.snap) return;
     restore(p.snap);
+    pristineExample = false;
     current = { id: p.id, name: String(p.name || "Untitled project"), saved: true };
     $("projName").value = current.name;
     setSaveState("saved");
