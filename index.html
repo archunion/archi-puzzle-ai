@@ -399,7 +399,7 @@ img { max-width: 100%; }
         <button type="button" class="chip" data-day="03-21">Spring · 21 Mar</button>
         <button type="button" class="chip" data-day="06-21">Summer · 21 Jun</button>
       </div>
-      <p class="hint">The sun follows its real path for this city and day. Move the Sun slider under the model to change the hour. The grey block north of the plot is the neighbour: see if your building shades it.</p>
+      <p class="hint">The sun follows its real path for this city and day. Move the Sun slider under the model to change the hour. Press Neighbour above the model to see the building north of the plot and whether your shadow falls on it.</p>
     </div>
 
     <div class="group">
@@ -481,6 +481,7 @@ img { max-width: 100%; }
       <button data-view="side" aria-pressed="false" title="View from the east">Side</button>
       <button data-view="axo" aria-pressed="true" title="3D view">3D</button>
       <button id="detailBtn" aria-pressed="true" title="Windows, doors, the street, trees and people">Details</button>
+      <button id="nbBtn" aria-pressed="false" title="Show the neighbour building north of the plot, to see your shadow on it">Neighbour</button>
       <span class="sep"></span>
       <button id="undoBtn" title="Undo (Ctrl+Z)">↶ Undo</button>
       <button id="redoBtn" title="Redo (Ctrl+Y)">Redo ↷</button>
@@ -840,8 +841,57 @@ const GEMINI_MODELS = ["gemini-flash-latest", "gemini-flash-lite-latest", "gemin
   const walkMat = new THREE.MeshStandardMaterial({ color: "#30332f", roughness: 1 });
   const dashMat = new THREE.MeshBasicMaterial({ color: "#8e918a" });
   const neighbourMat = new THREE.MeshStandardMaterial({ color: "#8a8c86", roughness: 0.9 });
+  // The neighbour: an existing 3-floor block north of the plot (shown with the Neighbour button),
+  // so you can see whether your building shades it in winter.
+  let showNeighbour = false;
+  const NB_H = 10.5, NB_D = 14, NB_GAP = 8;
+  const nbCache = {};
+  function facadeTex(wm) {
+    // a wall wm metres wide and 3 floors high, with a window every 3 m on each floor
+    const k = Math.round(wm);
+    if (nbCache[k]) return nbCache[k];
+    const ppm = 12, c = document.createElement("canvas"); c.width = Math.min(2048, Math.max(64, k * ppm)); c.height = Math.round(NB_H * ppm);
+    const g = c.getContext("2d"), sx = c.width / k;
+    g.fillStyle = "#b9b4aa"; g.fillRect(0, 0, c.width, c.height);
+    g.fillStyle = "#a39e94"; for (let f = 1; f < 3; f++) g.fillRect(0, c.height - f * 3.5 * ppm - 2, c.width, 3);
+    g.fillStyle = "#c8c3b8"; g.fillRect(0, 0, c.width, 6);
+    const n = Math.max(1, Math.floor(k / 3));
+    for (let f = 0; f < 3; f++) for (let i = 0; i < n; i++) {
+      const x = (i + 0.5) * (k / n) * sx, y = c.height - (f * 3.5 + 0.9) * ppm;
+      g.fillStyle = "#2e3a42"; g.fillRect(x - 0.65 * sx, y - 1.5 * ppm, 1.3 * sx, 1.5 * ppm);
+      g.fillStyle = "rgba(255,255,255,0.12)"; g.fillRect(x - 0.65 * sx, y - 1.5 * ppm, 1.3 * sx, 0.35 * ppm);
+    }
+    const t = new THREE.CanvasTexture(c); t.anisotropy = renderer.capabilities.getMaxAnisotropy();
+    return (nbCache[k] = new THREE.MeshStandardMaterial({ map: t, roughness: 0.9 }));
+  }
+  const nbRoofMat = new THREE.MeshStandardMaterial({ color: "#6f6d68", roughness: 1 });
+  const NB_LABEL = { en: "Neighbour · 3 floors", ru: "Соседний дом · 3 эт.", kz: "Көрші үй · 3 қаб." };
+  function nbLabel(text) {
+    const c = document.createElement("canvas"); c.width = 512; c.height = 64;
+    const x = c.getContext("2d"); x.font = "500 28px DM Sans, Segoe UI, sans-serif";
+    const w = Math.min(500, x.measureText(text).width + 32);
+    x.fillStyle = "rgba(14,15,14,0.85)"; x.fillRect((512 - w) / 2, 8, w, 48);
+    x.strokeStyle = "#8e918a"; x.lineWidth = 2; x.strokeRect((512 - w) / 2 + 1, 9, w - 2, 46);
+    x.fillStyle = "#e6e4dc"; x.textAlign = "center"; x.textBaseline = "middle"; x.fillText(text, 256, 33);
+    const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(c), depthTest: false }));
+    sp.scale.set(32, 4, 1); sp.renderOrder = 9;
+    return sp;
+  }
+  function buildNeighbour() {
+    const W = site.w, D = site.d, nw = Math.round(Math.min(W * 0.8, 60)), z = -D / 2 - NB_GAP - NB_D / 2;
+    // its own plot: a pale pavement around the block
+    const pad = new THREE.Mesh(new THREE.PlaneGeometry(nw + 8, NB_D + 8), walkMat);
+    pad.rotation.x = -Math.PI / 2; pad.position.set(0, 0.004, z); pad.receiveShadow = true; ctxGroup.add(pad);
+    const long = facadeTex(nw), short = facadeTex(NB_D);
+    const nb = new THREE.Mesh(new THREE.BoxGeometry(nw, NB_H, NB_D), [short, short, nbRoofMat, nbRoofMat, long, long]);
+    nb.position.set(0, NB_H / 2, z); nb.castShadow = nb.receiveShadow = true; ctxGroup.add(nb);
+    nb.add(new THREE.LineSegments(new THREE.EdgesGeometry(nb.geometry), lineMat));
+    const lb = nbLabel(NB_LABEL[window.APZ_LANG] || NB_LABEL.en);
+    lb.position.set(0, NB_H + 4, z); ctxGroup.add(lb);
+  }
   function buildContext() {
     ctxGroup.children.slice().forEach((c) => { ctxGroup.remove(c); c.traverse((x) => { if (x.geometry && !SHARED_GEOS.includes(x.geometry)) x.geometry.dispose(); }); });
+    if (showNeighbour) buildNeighbour();
     if (!showContext) return;
     const W = site.w, D = site.d, L = W + 120;
     const strip = (depth, z, mat) => { const p = new THREE.Mesh(new THREE.PlaneGeometry(L, depth), mat); p.rotation.x = -Math.PI / 2; p.position.set(0, 0.005, z); p.receiveShadow = true; ctxGroup.add(p); };
@@ -858,10 +908,6 @@ const GEMINI_MODELS = ["gemini-flash-latest", "gemini-flash-lite-latest", "gemin
     // the plot itself stays empty: the student places trees with the Tree buttons. Only the street has a row of trees.
     for (let x = -L / 2 + 6; x < L / 2; x += 10) if (free(x, D / 2 + 2.4, 3)) trees.push([x, D / 2 + 2.4, 2.2, 3]);
     trees.splice(110);
-    // the neighbour: an existing 3-floor block north of the plot, so you can see whether your building shades it
-    const nb = new THREE.Mesh(new THREE.BoxGeometry(Math.min(W * 0.8, 60), 10.5, 14), neighbourMat);
-    nb.position.set(0, 5.25, -D / 2 - 8 - 7); nb.castShadow = nb.receiveShadow = true; ctxGroup.add(nb);
-    nb.add(new THREE.LineSegments(new THREE.EdgesGeometry(nb.geometry), lineMat));
     const n = Math.max(1, trees.length);
     const tr = new THREE.InstancedMesh(trunkGeo, trunkMat, n), cr = new THREE.InstancedMesh(crownGeo, crownMat, n);
     const q = new THREE.Quaternion(), sv = new THREE.Vector3(), pv = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0);
@@ -1663,6 +1709,11 @@ if (o.builtKey !== [m.scale.x, m.scale.y, m.scale.z, o.zone, showDetail, o.mat, 
     restore(JSON.parse(future.pop())); syncUndo(); changed(false);
   }
   function syncUndo() { $("undoBtn").disabled = !past.length; $("redoBtn").disabled = !future.length; }
+  $("nbBtn").onclick = () => {
+    showNeighbour = !showNeighbour;
+    $("nbBtn").setAttribute("aria-pressed", showNeighbour);
+    buildContext();
+  };
   $("detailBtn").onclick = () => {
     showDetail = showContext = !showDetail;
     $("detailBtn").setAttribute("aria-pressed", showDetail);
@@ -2943,7 +2994,7 @@ Reply with only JSON: {"reply":"one sentence about the layout","rooms":[{"name":
     "Astana": ["Астана", "Астана"], "Almaty": ["Алматы", "Алматы"], "Shymkent": ["Шымкент", "Шымкент"], "Karaganda": ["Караганда", "Қарағанды"], "Aktobe": ["Актобе", "Ақтөбе"], "Atyrau": ["Атырау", "Атырау"],
     "Moscow": ["Москва", "Мәскеу"], "Istanbul": ["Стамбул", "Стамбул"], "Ankara": ["Анкара", "Анкара"], "Berlin": ["Берлин", "Берлин"], "London": ["Лондон", "Лондон"], "Dubai": ["Дубай", "Дубай"],
     "Jan": ["янв", "қаң"], "Feb": ["фев", "ақп"], "Mar": ["мар", "нау"], "Apr": ["апр", "сәу"], "May": ["мая", "мам"], "Jun": ["июн", "мау"], "Jul": ["июл", "шіл"], "Aug": ["авг", "там"], "Sep": ["сен", "қыр"], "Oct": ["окт", "қаз"], "Nov": ["ноя", "қар"], "Dec": ["дек", "жел"],
-    "The sun follows its real path for this city and day. Move the Sun slider under the model to change the hour. The grey block north of the plot is the neighbour: see if your building shades it.": ["Солнце движется по реальной траектории для этого города и дня. Ползунок «Солнце» под моделью меняет час. Серый блок к северу от участка — соседнее здание: посмотрите, не затеняет ли его ваш дом.", "Күн осы қала мен күнге сай нақты жолымен жүреді. Модель астындағы «Күн» жүгірткісі сағатты өзгертеді. Учаскенің солтүстігіндегі сұр блок — көрші ғимарат: сіздің ғимаратыңыз оны көлеңкелей ме, қараңыз."],
+    "The sun follows its real path for this city and day. Move the Sun slider under the model to change the hour. Press Neighbour above the model to see the building north of the plot and whether your shadow falls on it.": ["Солнце движется по реальной траектории для этого города и дня. Ползунок «Солнце» под моделью меняет час. Кнопка «Сосед» над моделью показывает здание к северу от участка и падает ли на него ваша тень.", "Күн осы қала мен күнге сай нақты жолымен жүреді. Модель астындағы «Күн» жүгірткісі сағатты өзгертеді. Модель үстіндегі «Көрші» батырмасы учаскенің солтүстігіндегі ғимаратты және оған көлеңкеңіз түсе ме, соны көрсетеді."],
     "Building data": ["Показатели здания", "Ғимарат көрсеткіштері"], "Floor area": ["Общая площадь", "Жалпы аудан"], "Footprint": ["Площадь застройки", "Құрылыс ауданы"],
     "Coverage": ["Застройка", "Тығыздық"], "Floor area ratio": ["Коэф. плотности", "Тығыздық коэф."], "Height": ["Высота", "Биіктік"], "Floors": ["Этажи", "Қабаттар"],
     "Fits about": ["Вмещает около", "Шамамен сыяды"], "Rough cost": ["Примерная стоимость", "Шамамен құны"],
@@ -2951,6 +3002,8 @@ Reply with only JSON: {"reply":"one sentence about the layout","rooms":[{"name":
     "readers at once": ["читателей одновременно", "оқырман бір мезгілде"], "people at once": ["человек одновременно", "адам бір мезгілде"],
     "m": ["м", "м"], "m²": ["м²", "м²"], "fl.": ["эт.", "қаб."], "volumes": ["объёмов", "көлем"], "volume": ["объём", "көлем"], "trees": ["дерева", "ағаш"],
     "night": ["ночь", "түн"], "Language": ["Язык", "Тіл"],
+    "Neighbour": ["Сосед", "Көрші"],
+    "Show the neighbour building north of the plot, to see your shadow on it": ["Показать соседнее здание к северу от участка и вашу тень на нём", "Учаскенің солтүстігіндегі көрші ғимаратты және оған түскен көлеңкені көрсету"],
     "Facade": ["Фасад", "Қасбет"], "Green roof": ["Зелёная кровля", "Жасыл шатыр"], "Plaster": ["Штукатурка", "Сылақ"], "Brick": ["Кирпич", "Кірпіш"],
     "Concrete": ["Бетон", "Бетон"], "Glass": ["Стекло", "Шыны"], "Wood": ["Дерево", "Ағаш"],
     "Use this facade on all volumes": ["Этот фасад — на все объёмы", "Бұл қасбетті барлық көлемге"],
@@ -3169,6 +3222,7 @@ Reply with only JSON: {"reply":"one sentence about the layout","rooms":[{"name":
     else why.innerHTML = whyEn;
     splitWhy();
     trTree(document.body);
+    scheduleContext();
     document.title = "Archi PUZZLE AI";
   }
   new MutationObserver((list) => {
