@@ -187,7 +187,25 @@ label.f { display: flex; flex-direction: column; gap: 3px; font-size: 12px; colo
 .cmdlog .you b, .cmdlog .ai b { font-weight: 600; color: var(--ink); margin-right: 4px; }
 .cmdlog .ai { padding-left: 10px; border-left: 2px solid var(--lime); }
 .divider { height: 1px; background: var(--line); margin: 2px 0; }
-#analyzeBtn, #cmdBtn { width: 100%; padding: 10px; font-size: 14px; }
+#analyzeBtn, #cmdBtn, #genBtn { width: 100%; padding: 10px; font-size: 14px; }
+.modal { position: fixed; inset: 0; z-index: 50; background: rgba(0, 0, 0, .62); display: flex; align-items: center; justify-content: center; padding: 16px; }
+.modal[hidden] { display: none; }
+.modal-box { background: var(--panel); border: 1px solid var(--line); border-radius: 6px; width: min(960px, 100%); max-height: 100%; overflow: auto; padding: 16px; display: flex; flex-direction: column; gap: 10px; }
+.modal-head { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
+.modal-head h3 { margin: 0; font-size: 16px; font-weight: 600; flex: 1; min-width: 200px; }
+label.f.inline { flex-direction: row; align-items: center; gap: 8px; font-size: 13px; }
+label.f.inline select { width: auto; }
+.plan-box svg { display: block; width: 100%; height: auto; max-height: 62vh; border-radius: 4px; }
+.plan-rooms { list-style: none; margin: 0; padding: 0; columns: 3 200px; font-size: 12.5px; color: var(--muted); }
+#planBtn { width: 100%; }
+.stats dd.over { color: var(--err); }
+.stats dd.ok { color: var(--lime); }
+.checks { list-style: none; margin: 2px 0 0; padding: 0; display: flex; flex-direction: column; gap: 4px; font-size: 12.5px; }
+.checks li { padding-left: 18px; position: relative; color: var(--warn); }
+.checks li::before { content: "!"; position: absolute; left: 3px; font-weight: 700; }
+.checks li.good { color: var(--lime); }
+.checks li.good::before { content: "✓"; left: 0; }
+.dims label.f:last-child:nth-child(odd) { grid-column: 1 / -1; }
 .scores { display: flex; flex-direction: column; gap: 12px; }
 .score-head { display: flex; justify-content: space-between; }
 .score-head span:last-child { font-family: var(--font-mono); font-variant-numeric: tabular-nums; color: var(--lime); }
@@ -268,9 +286,11 @@ img { max-width: 100%; }
   <section class="chapter" aria-label="How it works">
     <h2 class="sec-title">How it works</h2>
     <div class="steps">
-      <div class="step reveal"><h3>Stack.</h3><p>Put the building together from blocks, towers, L- and U-shaped wings, cylinders and roofs on a 60 × 60 m site. Floors are drawn every 3.5 m, so you always see the real scale.</p></div>
+      <div class="step reveal"><h3>Describe.</h3><p>Enter your plot size and the planning limits, then write what you need, like "a school for 400 students". The AI designs a first version that fits.</p></div>
+      <div class="step reveal"><h3>Stack.</h3><p>Change it with blocks, towers, L- and U-shaped wings, cylinders and roofs. Drag volumes or type exact sizes. You always see the floor area, how many people it fits and a rough cost.</p></div>
       <div class="step reveal"><h3>Ask.</h3><p>The AI reads sizes and positions, scores balance, proportion and rhythm, and decides what each volume should hold.</p></div>
       <div class="step reveal"><h3>Tell.</h3><p>Type what you want, like "add a 30 m tower next to the main block", and the AI changes the model for you. Don't like it? Undo.</p></div>
+      <div class="step reveal"><h3>Take it with you.</h3><p>Download a PDF report for your tutor, or a 3D file (OBJ) to keep working in SketchUp, Revit or Rhino.</p></div>
     </div>
   </section>
 
@@ -343,8 +363,20 @@ img { max-width: 100%; }
 <div class="app">
   <aside class="panel" aria-label="Tools">
     <div class="group">
+      <h2>Plot and rules</h2>
+      <div class="dims">
+        <label class="f">Plot width, m<input type="number" id="siteW" min="20" max="300" step="1" value="60"></label>
+        <label class="f">Plot depth, m<input type="number" id="siteD" min="20" max="300" step="1" value="60"></label>
+        <label class="f">Height limit, m<input type="number" id="limH" min="4" max="300" step="0.5" value="50"></label>
+        <label class="f">Max coverage, %<input type="number" id="limC" min="5" max="100" step="1" value="60"></label>
+      </div>
+      <p class="hint">Coverage is the part of the plot covered by the building. Your city's planning rules set both limits.</p>
+    </div>
+
+    <div class="group">
       <h2>Building data</h2>
       <dl class="stats" id="stats"></dl>
+      <ul class="checks" id="checks"></ul>
     </div>
 
     <div class="group">
@@ -364,15 +396,20 @@ img { max-width: 100%; }
             <button id="modeScale" aria-pressed="false">Size</button>
           </div>
           <div class="dims">
-            <label class="f">Width, m<input type="number" id="dimW" min="1" max="60" step="1"></label>
-            <label class="f">Depth, m<input type="number" id="dimD" min="1" max="60" step="1"></label>
-            <label class="f">Height, m<input type="number" id="dimH" min="1" max="80" step="1"></label>
+            <label class="f">Width, m<input type="number" id="dimW" min="1" max="300" step="1"></label>
+            <label class="f">Depth, m<input type="number" id="dimD" min="1" max="300" step="1"></label>
+            <label class="f">Floors<input type="number" id="dimF" min="1" max="85" step="1"></label>
+            <label class="f">Height, m<input type="number" id="dimH" min="1" max="300" step="0.5"></label>
+            <label class="f">East ↔ west, m<input type="number" id="posX" step="1"></label>
+            <label class="f">North ↕ south, m<input type="number" id="posZ" step="1"></label>
             <label class="f">Turn, °<input type="number" id="rot" min="-180" max="180" step="15"></label>
           </div>
+          <p class="hint">Drag a volume to move it. Arrow keys move it 1 m (Shift: 5 m).</p>
           <div class="row">
             <button id="dupBtn">Copy</button>
             <button id="delBtn">Delete</button>
           </div>
+          <button class="outline" id="planBtn">Floor plan</button>
         </div>
       </div>
     </div>
@@ -383,10 +420,17 @@ img { max-width: 100%; }
         <button id="exampleBtn">Load example</button>
         <button id="clearBtn">Clear</button>
       </div>
-      <button id="saveBtn">Save as image</button>
+    </div>
+
+    <div class="group">
+      <h2>Export</h2>
+      <button id="pdfBtn">Report (PDF)</button>
+      <button id="objBtn">3D model (OBJ)</button>
+      <button id="saveBtn">Image (PNG)</button>
+      <p class="hint">The PDF has a 3D view, the numbers and the AI review. OBJ opens in SketchUp, Revit, Rhino and Blender.</p>
       <div class="row">
-        <button id="exportBtn">Download file</button>
-        <button id="importBtn">Open file</button>
+        <button id="exportBtn">Download project</button>
+        <button id="importBtn">Open project</button>
       </div>
       <input type="file" id="importFile" accept=".json,application/json" hidden>
       <p class="hint">Save project keeps your work in this browser. To take it to another computer, download the project file. Drag the empty space to look around, scroll to zoom.</p>
@@ -394,12 +438,13 @@ img { max-width: 100%; }
   </aside>
 
   <main class="stage" id="stage">
-    <span class="stage-info" id="countChip">0 volumes · site 60 × 60 m</span>
+    <span class="stage-info" id="countChip">0 volumes · plot 60 × 60 m</span>
     <div class="stage-tools">
       <button data-view="plan" aria-pressed="false" title="Top view, like a site plan">Plan</button>
       <button data-view="front" aria-pressed="false" title="View from the south">Front</button>
       <button data-view="side" aria-pressed="false" title="View from the east">Side</button>
       <button data-view="axo" aria-pressed="true" title="3D view">3D</button>
+      <button id="detailBtn" aria-pressed="true" title="Windows, doors, the street, trees and people">Details</button>
       <span class="sep"></span>
       <button id="undoBtn" title="Undo (Ctrl+Z)">↶ Undo</button>
       <button id="redoBtn" title="Redo (Ctrl+Y)">Redo ↷</button>
@@ -413,6 +458,15 @@ img { max-width: 100%; }
 
   <aside class="panel" aria-label="AI">
     <div class="group">
+      <h3 class="panel-title">Let the AI design it</h3>
+      <p class="panel-help">Describe what you need. The AI builds a first version on your plot, within the rules. You can change everything after.</p>
+      <textarea id="briefInput" rows="3" placeholder="A school for 400 students, 3 floors, a gym and a quiet courtyard"></textarea>
+      <div class="chips" id="briefChips"></div>
+      <button class="go" id="genBtn">Design the building</button>
+      <div id="genStatus" class="status" hidden></div>
+    </div>
+    <div class="divider"></div>
+    <div class="group">
       <h3 class="panel-title">Tell the AI what to change</h3>
       <p class="panel-help">Write a request in plain words. The AI edits the model and tells you what it did.</p>
       <textarea id="cmdInput" rows="3" placeholder="Add a 30 m tower east of the main block"></textarea>
@@ -424,13 +478,31 @@ img { max-width: 100%; }
     <div class="divider"></div>
     <div class="group">
       <h3 class="panel-title">Review the composition</h3>
-      <button class="go" id="analyzeBtn">Ask the AI</button>
+      <button class="outline" id="analyzeBtn">Ask the AI</button>
       <div id="aiStatus" class="status" hidden></div>
     </div>
     <div id="report" class="group">
       <p class="empty" id="emptyReport">The AI will score balance, proportion and rhythm, give each volume a function (you'll see it as a color) and suggest a few changes you can apply with one click.</p>
     </div>
   </aside>
+</div>
+
+<div class="modal" id="planModal" hidden role="dialog" aria-modal="true" aria-labelledby="planTitle">
+  <div class="modal-box">
+    <div class="modal-head">
+      <h3 id="planTitle">Floor plan</h3>
+      <label class="f inline">Floor <select id="planFloor"></select></label>
+      <button class="link" id="planClose">Close ✕</button>
+    </div>
+    <div class="plan-box" id="planBox"></div>
+    <p class="hint" id="planSource"></p>
+    <ul class="plan-rooms" id="planRooms"></ul>
+    <div class="row">
+      <button class="outline" id="planAI">Let the AI lay out this floor</button>
+      <button id="planSvgBtn">Download plan (SVG)</button>
+    </div>
+    <div id="planStatus" class="status" hidden></div>
+  </div>
 </div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
@@ -587,8 +659,16 @@ const GEMINI_MODELS = ["gemini-flash-latest", "gemini-2.5-flash", "gemini-2.0-fl
   const UFOOT = [[-.5, -.5], [.5, -.5], [.5, .5], [.2, .5], [.2, -.15], [-.2, -.15], [-.2, .5], [-.5, .5]];
   const CIRCLE = Array.from({ length: 40 }, (_, i) => [Math.cos(i / 40 * Math.PI * 2) * .5, Math.sin(i / 40 * Math.PI * 2) * .5]);
 
+  // Building parts come with a real size, a purpose (zone) and a name. "single" = one tall space (counts as one floor),
+  // "open" = no floor area (a canopy on posts), "glass" = drawn as glass.
   const SHAPES = {
-    cube:     { label: "Cube",     note: "",       group: "Volumes", dims: [10, 10, 10], foot: SQUARE, icon: '<rect x="4" y="6" width="12" height="12"/><path d="M4 6l4-3h12v12l-4 3M16 6l4-3"/>' },
+    wing:     { label: "Wing",       note: "12 m deep",     group: "Building parts", dims: [36, 10.5, 12], foot: SQUARE, zone: "main", name: "Wing", icon: '<rect x="2" y="9" width="20" height="7"/><path d="M5 9v7M9 9v7M13 9v7M17 9v7"/>' },
+    hall:     { label: "Hall",       note: "big span",      group: "Building parts", dims: [30, 9, 20], foot: SQUARE, single: true, zone: "main", name: "Hall", icon: '<rect x="2" y="8" width="20" height="11"/><path d="M2 8l10-4 10 4"/>' },
+    core:     { label: "Stair core", note: "stairs + lifts", group: "Building parts", dims: [6, 14, 8], foot: SQUARE, zone: "circulation", name: "Stair core", core: true, icon: '<rect x="8" y="3" width="8" height="18"/><path d="M8 17h3v-3h3v-3h2"/>' },
+    atrium:   { label: "Atrium",     note: "glass",         group: "Building parts", dims: [12, 10.5, 12], foot: SQUARE, single: true, glass: true, zone: "public", name: "Atrium", icon: '<rect x="5" y="5" width="14" height="15"/><path d="M5 10h14M5 15h14M12 5v15"/>' },
+    link:     { label: "Link",       note: "corridor",      group: "Building parts", dims: [10, 3.5, 4], foot: SQUARE, zone: "circulation", name: "Link corridor", icon: '<rect x="2" y="9" width="6" height="8"/><rect x="16" y="9" width="6" height="8"/><path d="M8 11h8v4H8"/>' },
+    canopy:   { label: "Canopy",     note: "entrance",      group: "Building parts", dims: [10, 4, 5], foot: null, open: true, zone: "entrance", name: "Entrance canopy", icon: '<path d="M3 7h18M5 7v12M19 7v12"/>' },
+    cube:    { label: "Cube",     note: "",       group: "Volumes", dims: [10, 10, 10], foot: SQUARE, icon: '<rect x="4" y="6" width="12" height="12"/><path d="M4 6l4-3h12v12l-4 3M16 6l4-3"/>' },
     box:      { label: "Block",    note: "",       group: "Volumes", dims: [24, 10.5, 12], foot: SQUARE, icon: '<rect x="2" y="10" width="16" height="8"/><path d="M2 10l4-3h16v8l-4 3M18 10l4-3"/>' },
     tower:    { label: "Tower",    note: "",       group: "Volumes", dims: [9, 31.5, 9], foot: SQUARE, icon: '<rect x="8" y="2" width="8" height="20"/><path d="M8 7h8M8 12h8M8 17h8"/>' },
     lwing:    { label: "L-wing",   note: "",       group: "Volumes", dims: [24, 10.5, 24], foot: LFOOT, icon: '<path d="M4 4h6v10h10v6H4z"/>' },
@@ -605,7 +685,20 @@ const GEMINI_MODELS = ["gemini-flash-latest", "gemini-2.5-flash", "gemini-2.0-fl
     g.rotateX(Math.PI / 2); g.translate(0, 0.5, 0);
     return g;
   }
+  function mergeGeos(list) {
+    const pos = [], nor = [];
+    list.forEach((g) => { const n = g.index ? g.toNonIndexed() : g; pos.push(...n.attributes.position.array); nor.push(...n.attributes.normal.array); });
+    const out = new THREE.BufferGeometry();
+    out.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+    out.setAttribute("normal", new THREE.Float32BufferAttribute(nor, 3));
+    return out;
+  }
   function makeGeometry(type) {
+    if (type === "canopy") {
+      const slab = new THREE.BoxGeometry(1, 0.08, 1); slab.translate(0, 0.46, 0);
+      const posts = [[-.45, -.4], [.45, -.4], [-.45, .4], [.45, .4]].map(([x, z]) => { const p = new THREE.BoxGeometry(0.035, 0.92, 0.07); p.translate(x, -0.04, z); return p; });
+      return mergeGeos([slab, ...posts]);
+    }
     if (type === "cylinder") return new THREE.CylinderGeometry(0.5, 0.5, 1, 40);
     if (type === "pyramid") { const g = new THREE.ConeGeometry(Math.SQRT1_2, 1, 4); g.rotateY(Math.PI / 4); return g; }
     if (type === "prism") {
@@ -639,25 +732,114 @@ const GEMINI_MODELS = ["gemini-flash-latest", "gemini-2.5-flash", "gemini-2.0-fl
   sun.shadow.mapSize.set(2048, 2048);
   Object.assign(sun.shadow.camera, { left: -60, right: 60, top: 60, bottom: -60, near: 1, far: 200 });
   scene.add(sun);
-  const ground = new THREE.Mesh(new THREE.PlaneGeometry(60, 60), new THREE.MeshStandardMaterial({ color: "#1C1F1C", roughness: 1 }));
+  // ---------- Plot (site) and planning rules ----------
+  const site = { w: 60, d: 60, limH: 50, limC: 60 };
+  let siteK = 1;                                  // scale for camera and sun, 1 = a 60 m plot
+  const outside = new THREE.Mesh(new THREE.PlaneGeometry(2000, 2000), new THREE.MeshStandardMaterial({ color: "#121412", roughness: 1 }));
+  outside.rotation.x = -Math.PI / 2; outside.position.y = -0.03; outside.receiveShadow = true;
+  scene.add(outside);
+  const ground = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshStandardMaterial({ color: "#1C1F1C", roughness: 1 }));
   ground.rotation.x = -Math.PI / 2; ground.receiveShadow = true;
   scene.add(ground);
-  const grid = new THREE.GridHelper(60, 60, 0x3a3e39, 0x262925);
-  grid.position.y = 0.02;
-  scene.add(grid);
+  const gridMinor = new THREE.LineBasicMaterial({ color: 0x262925 });
+  const gridMajor = new THREE.LineBasicMaterial({ color: 0x3a3e39 });
+  const plotLine = new THREE.LineBasicMaterial({ color: 0xC6F432, transparent: true, opacity: 0.7 });
+  let siteLines = [];
+  function buildSite() {
+    siteLines.forEach((l) => { scene.remove(l); l.geometry.dispose(); }); siteLines = [];
+    const W = site.w, D = site.d, hw = W / 2, hd = D / 2;
+    ground.scale.set(W, D, 1);
+    const step = Math.max(W, D) > 120 ? 2 : 1;
+    const minor = [], major = [];
+    for (let x = -Math.floor(hw); x <= hw; x += step) (x % 10 === 0 ? major : minor).push(x, 0.02, -hd, x, 0.02, hd);
+    for (let z = -Math.floor(hd); z <= hd; z += step) (z % 10 === 0 ? major : minor).push(-hw, 0.02, z, hw, 0.02, z);
+    const lines = (pts, mat) => { const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(pts, 3)); const l = new THREE.LineSegments(g, mat); scene.add(l); siteLines.push(l); };
+    lines(minor, gridMinor); lines(major, gridMajor);
+    lines([-hw, .05, -hd, hw, .05, -hd, hw, .05, -hd, hw, .05, hd, hw, .05, hd, -hw, .05, hd, -hw, .05, hd, -hw, .05, -hd], plotLine);
+    siteK = Math.max(1, Math.max(W, D) / 60);
+    const r = Math.max(W, D) * 0.75 + 20;
+    Object.assign(sun.shadow.camera, { left: -r, right: r, top: r, bottom: -r, far: 200 * siteK + 100 });
+    sun.shadow.camera.updateProjectionMatrix();
+    orbit.maxDistance = 220 * siteK;
+    camera.far = 1000 * siteK; camera.updateProjectionMatrix();
+    if (typeof setSun === "function" && $("sunRange")) setSun(Number($("sunRange").value));
+    scheduleContext();
+  }
+  // ---------- Context: the street on the south side, trees on the free ground, people for scale ----------
+  const ctxGroup = new THREE.Group(); scene.add(ctxGroup);
+  let ctxTimer = null, showContext = true;
+  function scheduleContext() { clearTimeout(ctxTimer); ctxTimer = setTimeout(buildContext, 120); }
+  function hash(n) { const x = Math.sin(n * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x); }
+  const trunkGeo = new THREE.CylinderGeometry(0.16, 0.24, 1, 6); trunkGeo.translate(0, 0.5, 0);
+  const crownGeo = new THREE.IcosahedronGeometry(1, 0);
+  const bodyGeo = new THREE.CylinderGeometry(0.17, 0.22, 1.45, 8); bodyGeo.translate(0, 0.725, 0);
+  const headGeo = new THREE.SphereGeometry(0.13, 8, 6); headGeo.translate(0, 1.6, 0);
+  const dashGeo = new THREE.BoxGeometry(3, 0.02, 0.18);
+  const SHARED_GEOS = [trunkGeo, crownGeo, bodyGeo, headGeo, dashGeo];
+  const trunkMat = new THREE.MeshStandardMaterial({ color: "#4a3d30", roughness: 1 });
+  const crownMat = new THREE.MeshStandardMaterial({ color: "#5f7d46", roughness: 0.9, flatShading: true });
+  const personMat = new THREE.MeshStandardMaterial({ color: "#d8d6cc", roughness: 0.8 });
+  const roadMat = new THREE.MeshStandardMaterial({ color: "#232523", roughness: 1 });
+  const walkMat = new THREE.MeshStandardMaterial({ color: "#30332f", roughness: 1 });
+  const dashMat = new THREE.MeshBasicMaterial({ color: "#8e918a" });
+  function buildContext() {
+    ctxGroup.children.slice().forEach((c) => { ctxGroup.remove(c); if (c.geometry && !SHARED_GEOS.includes(c.geometry)) c.geometry.dispose(); });
+    if (!showContext) return;
+    const W = site.w, D = site.d, L = W + 120;
+    const strip = (depth, z, mat) => { const p = new THREE.Mesh(new THREE.PlaneGeometry(L, depth), mat); p.rotation.x = -Math.PI / 2; p.position.set(0, 0.005, z); p.receiveShadow = true; ctxGroup.add(p); };
+    strip(4, D / 2 + 2, walkMat); strip(11, D / 2 + 9.5, roadMat);
+    const mx = new THREE.Matrix4();
+    const nd = Math.floor(L / 6);
+    const dash = new THREE.InstancedMesh(dashGeo, dashMat, nd);
+    for (let i = 0; i < nd; i++) { mx.makeTranslation(-L / 2 + i * 6 + 1.5, 0.02, D / 2 + 9.5); dash.setMatrixAt(i, mx); }
+    ctxGroup.add(dash);
+    // trees: free ground on the plot, plus a row along the street
+    const boxes = objects.map(planBox);
+    const free = (x, z, r) => !boxes.some((b) => x > b.x0 - r && x < b.x1 + r && z > b.z0 - r && z < b.z1 + r);
+    const trees = [];
+    for (let x = -W / 2 + 4; x <= W / 2 - 4; x += 8) for (let z = -D / 2 + 4; z <= D / 2 - 4; z += 8) {
+      const k = x * 13.7 + z * 7.3, jx = x + (hash(k) - 0.5) * 4, jz = z + (hash(k + 1) - 0.5) * 4;
+      if (hash(k + 2) < 0.35) continue;
+      if (free(jx, jz, 4)) trees.push([jx, jz, 2 + hash(k + 3) * 1.4, 2.6 + hash(k + 4) * 1.6]);
+    }
+    for (let x = -L / 2 + 6; x < L / 2; x += 10) trees.push([x, D / 2 + 2.4, 2.2, 3]);
+    trees.splice(110);
+    const n = Math.max(1, trees.length);
+    const tr = new THREE.InstancedMesh(trunkGeo, trunkMat, n), cr = new THREE.InstancedMesh(crownGeo, crownMat, n);
+    const q = new THREE.Quaternion(), sv = new THREE.Vector3(), pv = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0);
+    trees.forEach(([x, z, r, t], i) => {
+      mx.compose(pv.set(x, 0, z), q.identity(), sv.set(1, t, 1)); tr.setMatrixAt(i, mx);
+      mx.compose(pv.set(x, t + r * 0.7, z), q.setFromAxisAngle(up, hash(i) * 3), sv.set(r, r * 1.1, r)); cr.setMatrixAt(i, mx);
+    });
+    tr.count = cr.count = trees.length;
+    tr.castShadow = cr.castShadow = true;
+    ctxGroup.add(tr, cr);
+    // people: in front of the entrance and on the pavement
+    const ground = objects.filter(solid);
+    const ent = ground.find((o) => o.zone === "entrance") || ground.slice().sort((a, b) => planBox(b).z1 - planBox(a).z1)[0];
+    const ppl = [];
+    if (ent) { const b = planBox(ent), cx = (b.x0 + b.x1) / 2; [[-2.2, 3], [1.4, 4.2], [3, 2.4], [-0.6, 6]].forEach(([dx, dz]) => { if (b.z1 + dz < D / 2 + 3.5) ppl.push([cx + dx, b.z1 + dz]); }); }
+    for (let i = 0; i < 7; i++) ppl.push([(hash(i + 50) - 0.5) * (W + 40), D / 2 + 1 + hash(i + 60) * 2]);
+    const bd = new THREE.InstancedMesh(bodyGeo, personMat, ppl.length), hd = new THREE.InstancedMesh(headGeo, personMat, ppl.length);
+    ppl.forEach(([x, z], i) => { mx.makeTranslation(x, 0, z); bd.setMatrixAt(i, mx); hd.setMatrixAt(i, mx); });
+    bd.castShadow = true;
+    ctxGroup.add(bd, hd);
+  }
+  function siteInputs() { $("siteW").value = site.w; $("siteD").value = site.d; $("limH").value = site.limH; $("limC").value = site.limC; }
 
   // ---------- Sun (time of day) ----------
   const sunWarm = new THREE.Color(0xffb36b), sunWhite = new THREE.Color(0xffffff);
   function setSun(hour) {
     const a = (hour - 6) / 12 * Math.PI;
     const up = Math.max(0.06, Math.sin(Math.min(Math.max(a, 0), Math.PI)));
-    sun.position.set(Math.cos(a) * 80, 8 + up * 80, Math.sin(Math.max(a, 0)) * 45 + 10);
+    sun.position.set(Math.cos(a) * 80 * siteK, (8 + up * 80) * siteK, (Math.sin(Math.max(a, 0)) * 45 + 10) * siteK);
     sun.intensity = 0.25 + 0.7 * up;
     sun.color.copy(sunWarm).lerp(sunWhite, Math.min(1, up * 1.6));
     const hh = Math.floor(hour), mm = Math.round((hour - hh) * 60);
     $("sunOut").textContent = String(hh).padStart(2, "0") + ":" + String(mm).padStart(2, "0");
   }
   $("sunRange").addEventListener("input", (e) => setSun(Number(e.target.value)));
+  buildSite();
   setSun(14);
 
   // ---------- Camera views ----------
@@ -666,7 +848,7 @@ const GEMINI_MODELS = ["gemini-flash-latest", "gemini-2.5-flash", "gemini-2.0-fl
   function markView(name) { document.querySelectorAll(".stage-tools [data-view]").forEach((b) => b.setAttribute("aria-pressed", b.dataset.view === name)); }
   function flyTo(name) {
     const v = VIEWS[name]; if (!v) return;
-    camTween = { fp: camera.position.clone(), tp: new THREE.Vector3(...v[0]), ft: orbit.target.clone(), tt: new THREE.Vector3(...v[1]), t: reduceMotion ? 1 : 0 };
+    camTween = { fp: camera.position.clone(), tp: new THREE.Vector3(...v[0]).multiplyScalar(siteK), ft: orbit.target.clone(), tt: new THREE.Vector3(...v[1]), t: reduceMotion ? 1 : 0 };
     markView(name);
   }
   document.querySelectorAll(".stage-tools [data-view]").forEach((b) => { b.onclick = () => flyTo(b.dataset.view); });
@@ -683,7 +865,7 @@ const GEMINI_MODELS = ["gemini-flash-latest", "gemini-2.5-flash", "gemini-2.0-fl
     const o = selected;
     if (!o) { dimSprite.visible = false; return; }
     const m = o.mesh, def = SHAPES[o.type];
-    const t = Math.round(m.scale.x) + " × " + Math.round(m.scale.z) + " × " + (Math.round(m.scale.y * 2) / 2) + " m" + (def.roof ? " · roof" : " · " + Math.max(1, Math.round(m.scale.y / FLOOR)) + " fl.");
+    const t = Math.round(m.scale.x) + " × " + Math.round(m.scale.z) + " × " + (Math.round(m.scale.y * 2) / 2) + " m" + (def.roof ? " · roof" : def.open ? " · open" : " · " + floorsOf(o) + " fl.");
     if (t !== dimText) {
       dimText = t;
       const x = dimCanvas.getContext("2d");
@@ -699,26 +881,102 @@ const GEMINI_MODELS = ["gemini-flash-latest", "gemini-2.5-flash", "gemini-2.0-fl
   }
 
   // ---------- Building data ----------
+  function floorsOf(o) { const d = SHAPES[o.type]; return d.roof || d.open ? 0 : d.single ? 1 : Math.max(1, Math.round(o.mesh.scale.y / FLOOR)); }
+  function solid(o) { const d = SHAPES[o.type]; return !d.roof && !d.open; }
   function polyArea(f) { let s = 0; for (let i = 0; i < f.length; i++) { const a = f[i], b = f[(i + 1) % f.length]; s += a[0] * b[1] - b[0] * a[1]; } return Math.abs(s) / 2; }
   function totals() {
     let gfa = 0, foot = 0, top = 0, floors = 0;
     objects.forEach((o) => {
       const m = o.mesh, def = SHAPES[o.type];
       top = Math.max(top, m.position.y + m.scale.y / 2);
-      if (def.roof) return;
+      if (def.roof || def.open) return;
       const fa = polyArea(def.foot) * m.scale.x * m.scale.z;
       const base = m.position.y - m.scale.y / 2;
-      gfa += fa * Math.max(1, Math.round(m.scale.y / FLOOR));
-      floors = Math.max(floors, Math.round((base + m.scale.y) / FLOOR));
+      gfa += fa * floorsOf(o);
+      floors = Math.max(floors, Math.round(base / FLOOR) + floorsOf(o));
       if (base < 0.5) foot += fa;
     });
-    return { floor_area_m2: Math.round(gfa), footprint_m2: Math.round(foot), site_coverage_pct: Math.round(foot / 3600 * 100), height_m: Math.round(top * 2) / 2, floors };
+    const plot = site.w * site.d;
+    const info = TYPE_INFO[$("purpose").value] || TYPE_INFO.School;
+    return {
+      plot_m2: plot, floor_area_m2: Math.round(gfa), footprint_m2: Math.round(foot), site_coverage_pct: Math.round(foot / plot * 100),
+      floor_area_ratio: Math.round(gfa / plot * 100) / 100, height_m: Math.round(top * 2) / 2, floors,
+      fits_people: Math.floor(gfa / info.per), people_unit: info.unit, rough_cost_usd: Math.round(gfa * info.cost),
+    };
+  }
+  // Space per person and a rough building cost per m² (gross floor area), typical values used for early estimates.
+  const TYPE_INFO = {
+    "School":               { per: 9,  unit: "students",         cost: 1300 },
+    "Residential building": { per: 35, unit: "residents",        cost: 1000 },
+    "Museum":               { per: 12, unit: "visitors at once", cost: 2200 },
+    "Office building":      { per: 14, unit: "workplaces",       cost: 1500 },
+    "Library":              { per: 10, unit: "readers at once",  cost: 1600 },
+    "Sports complex":       { per: 20, unit: "people at once",   cost: 1700 },
+  };
+  function money(v) { return v >= 1e6 ? "$" + (v / 1e6).toFixed(1) + " M" : "$" + Math.round(v / 1000) + " k"; }
+  // Rotated bounding box of a volume on the ground plan.
+  function halfExt(m) { const c = Math.abs(Math.cos(m.rotation.y)), s = Math.abs(Math.sin(m.rotation.y)); return [c * m.scale.x / 2 + s * m.scale.z / 2, s * m.scale.x / 2 + c * m.scale.z / 2]; }
+  function planBox(o) { const m = o.mesh, [hx, hz] = halfExt(m); return { x0: m.position.x - hx, x1: m.position.x + hx, z0: m.position.z - hz, z1: m.position.z + hz, y0: m.position.y - m.scale.y / 2, y1: m.position.y + m.scale.y / 2 }; }
+  function checks(t) {
+    const out = [];
+    if (!objects.length) return out;
+    if (t.height_m > site.limH) out.push("Height " + t.height_m + " m is over the " + site.limH + " m limit.");
+    if (t.site_coverage_pct > site.limC) out.push("Coverage " + t.site_coverage_pct + " % is over the " + site.limC + " % limit.");
+    const vols = objects.filter(solid).map((o) => [o, planBox(o)]);
+    for (let i = 0; i < vols.length && out.length < 6; i++) for (let j = i + 1; j < vols.length && out.length < 6; j++) {
+      const a = vols[i][1], b = vols[j][1];
+      const ox = Math.min(a.x1, b.x1) - Math.max(a.x0, b.x0), oz = Math.min(a.z1, b.z1) - Math.max(a.z0, b.z0), oy = Math.min(a.y1, b.y1) - Math.max(a.y0, b.y0);
+      if (ox > 1.5 && oz > 1.5 && oy > 0.5) out.push(vols[i][0].id + " and " + vols[j][0].id + " overlap. Move them apart or stack one on top.");
+    }
+    objects.forEach((o) => {
+      const b = planBox(o);
+      if (b.x0 < -site.w / 2 - 0.5 || b.x1 > site.w / 2 + 0.5 || b.z0 < -site.d / 2 - 0.5 || b.z1 > site.d / 2 + 0.5) out.push(o.id + " sticks out of the plot.");
+    });
+    // building logic
+    const type = $("purpose").value;
+    objects.forEach((o) => {
+      const b = planBox(o);
+      if (b.y0 > 0.4) {
+        const held = objects.some((p) => { if (p === o || !solid(p)) return false; const c = planBox(p); return Math.abs(c.y1 - b.y0) < 0.4 && Math.min(b.x1, c.x1) - Math.max(b.x0, c.x0) > 1 && Math.min(b.z1, c.z1) - Math.max(b.z0, c.z0) > 1; });
+        if (!held) out.push(o.id + " floats in the air. Put a volume under it or lower it to the ground.");
+      }
+    });
+    vols.forEach(([o, b]) => {
+      const def = SHAPES[o.type], deep = Math.min(b.x1 - b.x0, b.z1 - b.z0);
+      if (!def.single && !def.glass && o.type !== "ucourt" && o.type !== "cylinder" && floorsOf(o) >= 2 && deep > 25 && /School|Residential|Office|Library/.test(type))
+        out.push(o.id + " is " + Math.round(deep) + " m deep: rooms in the middle get no daylight. Keep it under 20–24 m or cut a courtyard.");
+    });
+    if (t.floors >= 3 && !objects.some((o) => o.zone === "circulation" || SHAPES[o.type].core))
+      out.push("A " + t.floors + "-floor building needs a stair and lift core. Add a Stair core where the wings meet.");
+    const ground = vols.filter(([, b]) => b.y0 < 0.4);
+    if (ground.length >= 2) ground.forEach(([o, a]) => {
+      const near = ground.some(([p, c]) => p !== o && Math.max(c.x0 - a.x1, a.x0 - c.x1, 0) + Math.max(c.z0 - a.z1, a.z0 - c.z1, 0) < 1);
+      if (!near) out.push(o.id + " stands apart from the rest. Join it with a Link so people stay indoors.");
+    });
+    if (objects.length >= 2 && !objects.some((o) => o.zone === "entrance")) out.push("No entrance yet. Add a Canopy or ask the AI to review, so one volume becomes the entrance.");
+    return out.slice(0, 8);
   }
   function updateStats() {
+    scheduleContext();
     const t = totals();
-    const rows = [["Floor area", t.floor_area_m2.toLocaleString("en-US") + " m²"], ["Footprint", t.footprint_m2.toLocaleString("en-US") + " m²"], ["Site coverage", t.site_coverage_pct + " %"], ["Height", t.height_m + " m"], ["Floors", String(t.floors)]];
+    const empty = !objects.length;
+    const rows = [
+      ["Floor area", t.floor_area_m2.toLocaleString("en-US") + " m²"],
+      ["Footprint", t.footprint_m2.toLocaleString("en-US") + " m²"],
+      ["Coverage", t.site_coverage_pct + " % of " + site.limC, t.site_coverage_pct > site.limC],
+      ["Floor area ratio", t.floor_area_ratio.toFixed(2)],
+      ["Height", t.height_m + " of " + site.limH + " m", t.height_m > site.limH],
+      ["Floors", String(t.floors)],
+      ["Fits about", empty ? "—" : t.fits_people.toLocaleString("en-US") + " " + t.people_unit],
+      ["Rough cost", empty ? "—" : money(t.rough_cost_usd)],
+    ];
     const dl = $("stats"); dl.textContent = "";
-    rows.forEach(([k, v]) => { const dt = document.createElement("dt"); dt.textContent = k; const dd = document.createElement("dd"); dd.textContent = v; dl.append(dt, dd); });
+    rows.forEach(([k, v, bad]) => { const dt = document.createElement("dt"); dt.textContent = k; const dd = document.createElement("dd"); dd.textContent = v; if (bad) dd.className = "over"; dl.append(dt, dd); });
+    const ul = $("checks"); ul.textContent = "";
+    if (empty) return;
+    const list = checks(t);
+    if (!list.length) { const li = document.createElement("li"); li.className = "good"; li.textContent = "Fits the plot and the rules."; ul.append(li); }
+    list.forEach((s) => { const li = document.createElement("li"); li.textContent = s; ul.append(li); });
   }
 
   const tc = new THREE.TransformControls(camera, renderer.domElement);
@@ -739,12 +997,12 @@ const GEMINI_MODELS = ["gemini-flash-latest", "gemini-2.5-flash", "gemini-2.0-fl
     return { x0: m.position.x - m.scale.x / 2, x1: m.position.x + m.scale.x / 2, z0: m.position.z - m.scale.z / 2, z1: m.position.z + m.scale.z / 2, y0: m.position.y - m.scale.y / 2, y1: m.position.y + m.scale.y / 2 };
   }
   function freeSpot(w, d) {
-    const taken = objects.filter((o) => !SHAPES[o.type].roof).map(boxOf);
-    for (let r = 0; r <= 30; r += 2) {
+    const taken = objects.filter(solid).map(boxOf);
+    for (let r = 0; r <= Math.max(site.w, site.d) / 2; r += 2) {
       for (let dx = -r; dx <= r; dx += 2) for (let dz = -r; dz <= r; dz += 2) {
         if (Math.max(Math.abs(dx), Math.abs(dz)) !== r) continue;
         const a = { x0: dx - w / 2, x1: dx + w / 2, z0: dz - d / 2, z1: dz + d / 2 };
-        if (a.x0 < -30 || a.x1 > 30 || a.z0 < -30 || a.z1 > 30) continue;
+        if (a.x0 < -site.w / 2 || a.x1 > site.w / 2 || a.z0 < -site.d / 2 || a.z1 > site.d / 2) continue;
         if (!taken.some((b) => a.x0 < b.x1 && b.x0 < a.x1 && a.z0 < b.z1 && b.z0 < a.z1)) return [dx, dz];
       }
     }
@@ -755,7 +1013,7 @@ const GEMINI_MODELS = ["gemini-flash-latest", "gemini-2.5-flash", "gemini-2.0-fl
     let best = null;
     const consider = (axis, d) => { if (Math.abs(d) < SNAP && (!best || Math.abs(d) < Math.abs(best.d))) best = { axis, d }; };
     objects.forEach((p) => {
-      if (p === o || SHAPES[p.type].roof) return;
+      if (p === o || !solid(p)) return;
       const b = boxOf(p);
       if (!(a.y0 < b.y1 && b.y0 < a.y1)) return;           // only volumes at the same height
       const overlapZ = a.z0 < b.z1 && b.z0 < a.z1, overlapX = a.x0 < b.x1 && b.x0 < a.x1;
@@ -800,33 +1058,90 @@ const GEMINI_MODELS = ["gemini-flash-latest", "gemini-2.5-flash", "gemini-2.0-fl
     return s;
   }
 
+  // ---------- Facade detail: floor lines, windows on every floor, an entrance door ----------
+  const glassMat = new THREE.MeshStandardMaterial({ color: "#26343d", roughness: 0.18, metalness: 0.55, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2 });
+  const doorMat = new THREE.MeshStandardMaterial({ color: "#3a3226", emissive: "#ffb36b", emissiveIntensity: 0.35, roughness: 0.3, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -3 });
+  const atriumMat = () => new THREE.MeshStandardMaterial({ color: "#9fc3cf", roughness: 0.1, metalness: 0.2, transparent: true, opacity: 0.45 });
+  let showDetail = true;
+  function inPoly(p, f) { let c = false; for (let i = 0, j = f.length - 1; i < f.length; j = i++) { const a = f[i], b = f[j]; if ((a[1] > p[1]) !== (b[1] > p[1]) && p[0] < (b[0] - a[0]) * (p[1] - a[1]) / (b[1] - a[1]) + a[0]) c = !c; } return c; }
   function buildFloors(o) {
-    if (o.floors) { o.mesh.remove(o.floors); o.floors.geometry.dispose(); o.floors = null; }
-    const foot = SHAPES[o.type].foot;
-    const h = o.mesh.scale.y;
-    if (!foot || h < FLOOR * 1.5) { o.builtH = h; return; }
-    const pts = [];
-    for (let k = 1; k * FLOOR < h - 0.6; k++) {
-      const y = (k * FLOOR) / h - 0.5;
-      for (let i = 0; i < foot.length; i++) {
-        const a = foot[i], b = foot[(i + 1) % foot.length];
-        pts.push(a[0], y, a[1], b[0], y, b[1]);
-      }
-    }
-    const g = new THREE.BufferGeometry();
-    g.setAttribute("position", new THREE.Float32BufferAttribute(pts, 3));
-    o.floors = new THREE.LineSegments(g, floorMat);
-    o.mesh.add(o.floors);
+    if (o.floors) { o.mesh.remove(o.floors); o.floors.traverse((c) => c.geometry && c.geometry.dispose()); o.floors = null; }
+    const def = SHAPES[o.type], foot = def.foot, m = o.mesh;
+    const sx = m.scale.x, h = m.scale.y, sz = m.scale.z;
+    o.builtKey = [sx, h, sz, o.zone, showDetail].join();
     o.builtH = h;
+    if (!foot || def.glass) return;
+    const grp = new THREE.Group();
+    // floor lines
+    if (!def.single && h >= FLOOR * 1.5) {
+      const pts = [];
+      for (let k = 1; k * FLOOR < h - 0.6; k++) {
+        const y = (k * FLOOR) / h - 0.5;
+        for (let i = 0; i < foot.length; i++) { const a = foot[i], b = foot[(i + 1) % foot.length]; pts.push(a[0], y, a[1], b[0], y, b[1]); }
+      }
+      const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(pts, 3));
+      grp.add(new THREE.LineSegments(g, floorMat));
+    }
+    if (showDetail && !def.core) {
+      // window bands (real meters, bottom to top of the volume)
+      const bands = [];
+      if (def.single) { if (h > 5) bands.push([h - 3.2, h - 1.0]); bands.push([0.4, Math.min(3.0, h - 0.6)]); }
+      else for (let k = 0; k * FLOOR + 2.4 <= h - 0.2; k++) bands.push(k === 0 ? [0.4, 3.0] : [k * FLOOR + 0.9, k * FLOOR + 2.5]);
+      const win = [], door = [];
+      let doorEdge = -1;
+      const edges = foot.map((a, i) => {
+        const b = foot[(i + 1) % foot.length], ex = b[0] - a[0], ez = b[1] - a[1];
+        let nx = ez, nz = -ex; const ln = Math.hypot(nx, nz) || 1; nx /= ln; nz /= ln;
+        const mid = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+        if (inPoly([mid[0] + nx * 0.01, mid[1] + nz * 0.01], foot)) { nx = -nx; nz = -nz; }
+        return { a, ex, ez, nx, nz, L: Math.hypot(ex * sx, ez * sz) };
+      });
+      if (o.zone === "entrance" && m.position.y - h / 2 < 0.5) {
+        // the door goes on the longest wall that faces the street (south, +z)
+        let best = -Infinity;
+        const c = Math.cos(m.rotation.y), s = Math.sin(m.rotation.y);
+        edges.forEach((e, i) => { const wx = e.nx / sx, wz = e.nz / sz, l = Math.hypot(wx, wz); const south = (-wx * s + wz * c) / l; const score = south * 10 + Math.min(e.L, 12) / 12; if (e.L >= 4 && score > best) { best = score; doorEdge = i; } });
+      }
+      const quad = (arr, e, t0, t1, y0, y1, out) => {
+        const ox = e.nx * out / sx, oz = e.nz * out / sz;
+        const x0 = e.a[0] + e.ex * t0 + ox, z0 = e.a[1] + e.ez * t0 + oz, x1 = e.a[0] + e.ex * t1 + ox, z1 = e.a[1] + e.ez * t1 + oz;
+        const Y0 = y0 / h - 0.5, Y1 = y1 / h - 0.5;
+        arr.push(x0, Y0, z0, x1, Y0, z1, x1, Y1, z1, x0, Y0, z0, x1, Y1, z1, x0, Y1, z0);
+      };
+      edges.forEach((e, i) => {
+        if (e.L < 0.5) return;
+        const n = e.L >= 3 ? Math.floor(e.L / 3) : 1;
+        const ww = e.L >= 3 ? Math.min(2.1, e.L / n - 0.9) : e.L * 0.9;
+        bands.forEach(([y0, y1], k) => {
+          for (let j = 0; j < n; j++) {
+            const tc = (j + 0.5) / n, hw = ww / 2 / e.L;
+            if (i === doorEdge && k === 0 && Math.abs(tc - 0.5) * e.L < 3) continue;
+            quad(win, e, tc - hw, tc + hw, y0, y1, 0.05);
+          }
+        });
+        if (i === doorEdge) quad(door, e, 0.5 - 1.6 / e.L, 0.5 + 1.6 / e.L, 0, 3.2, 0.07);
+      });
+      const mk = (arr, mat) => { if (!arr.length) return; const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(arr, 3)); g.computeVertexNormals(); grp.add(new THREE.Mesh(g, mat)); };
+      mk(win, glassMat); mk(door, doorMat);
+    }
+    o.floors = grp;
+    m.add(grp);
   }
+  function refreshDetail(o) {
+    const m = o.mesh, pk = Math.round(m.scale.x * 10) + "," + Math.round(m.scale.z * 10) + "," + Math.round(m.scale.y * 10);
+    if (o.planKey && o.planKey !== pk) o.plans = null;          // an AI floor plan no longer fits a resized volume
+    o.planKey = pk;
+if (o.builtKey !== [m.scale.x, m.scale.y, m.scale.z, o.zone, showDetail].join()) buildFloors(o); }
 
   function addObject(type, opts = {}) {
     const def = SHAPES[type] || SHAPES.box;
     if (!SHAPES[type]) type = "box";
     const [w, h, d] = opts.dims || def.dims;
     const geo = makeGeometry(type);
-    const mesh = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color: def.roof ? ROOF : NEUTRAL, roughness: 0.75, metalness: 0 }));
-    mesh.castShadow = true; mesh.receiveShadow = true;
+    const mesh = new THREE.Mesh(geo, def.glass ? atriumMat() : new THREE.MeshStandardMaterial({ color: def.roof ? ROOF : NEUTRAL, roughness: 0.75, metalness: 0 }));
+    mesh.castShadow = !def.glass; mesh.receiveShadow = true;
+    if (!opts.zone && def.zone) opts = { ...opts, zone: def.zone };
+    if (!opts.name && def.name) opts = { ...opts, name: def.name };
     mesh.add(new THREE.LineSegments(new THREE.EdgesGeometry(geo, 20), lineMat));
     mesh.scale.set(w, h, d);
     const n = objects.length;
@@ -836,7 +1151,7 @@ const GEMINI_MODELS = ["gemini-flash-latest", "gemini-2.5-flash", "gemini-2.0-fl
     let id = opts.id;
     if (!id) id = "V" + nextId++;
     else { const num = parseInt(id.slice(1), 10); if (num >= nextId) nextId = num + 1; }
-    const o = { id, type, mesh, zone: opts.zone || null, reason: "", label: null, floors: null, builtH: 0 };
+    const o = { id, type, mesh, zone: opts.zone || null, name: opts.name ? String(opts.name).slice(0, 40) : "", reason: "", label: null, floors: null, builtH: 0 };
     o.label = labelSprite(o.id);
     mesh.userData.obj = o;
     scene.add(mesh); scene.add(o.label);
@@ -849,10 +1164,12 @@ const GEMINI_MODELS = ["gemini-flash-latest", "gemini-2.5-flash", "gemini-2.0-fl
 
   function settle(o) {
     const m = o.mesh;
-    m.position.x = THREE.MathUtils.clamp(m.position.x, -30, 30);
-    m.position.z = THREE.MathUtils.clamp(m.position.z, -30, 30);
+    const [hx, hz] = halfExt(m);
+    const lx = Math.max(0, site.w / 2 - hx), lz = Math.max(0, site.d / 2 - hz);
+    m.position.x = THREE.MathUtils.clamp(m.position.x, -lx, lx);
+    m.position.z = THREE.MathUtils.clamp(m.position.z, -lz, lz);
     m.position.y = Math.max(m.position.y, m.scale.y / 2);
-    if (o.builtH !== m.scale.y) buildFloors(o);
+    refreshDetail(o);
     o.label.position.set(m.position.x, m.position.y + m.scale.y / 2 + 2.2, m.position.z);
     updateStats();
     if (o === selected) updateDims();
@@ -868,7 +1185,12 @@ const GEMINI_MODELS = ["gemini-flash-latest", "gemini-2.5-flash", "gemini-2.0-fl
 
   function setColor(o) {
     const def = SHAPES[o.type];
-    o.mesh.material.color.set(o.zone && ZONES[o.zone] ? ZONES[o.zone].color : (def.roof ? ROOF : NEUTRAL));
+    // walls stay close to white like a real facade; the purpose shows as a soft tint (and in the legend)
+    if (def.glass) o.mesh.material.color.set(o.zone && ZONES[o.zone] ? new THREE.Color("#9fc3cf").lerp(new THREE.Color(ZONES[o.zone].color), 0.3) : "#9fc3cf");
+    else if (def.roof) o.mesh.material.color.set(o.zone && ZONES[o.zone] && !def.roof ? ZONES[o.zone].color : ROOF);
+    else o.mesh.material.color.set(o.zone && ZONES[o.zone] ? new THREE.Color(NEUTRAL).lerp(new THREE.Color(ZONES[o.zone].color), 0.5) : NEUTRAL);
+    if (o.floors !== undefined) refreshDetail(o);
+    scheduleContext();
   }
 
   function select(o) {
@@ -878,7 +1200,8 @@ const GEMINI_MODELS = ["gemini-flash-latest", "gemini-2.5-flash", "gemini-2.0-fl
     else tc.detach();
     $("selTools").hidden = !o;
     $("selHint").hidden = !!o;
-    $("selId").textContent = o ? o.id + " " + SHAPES[o.type].label.toLowerCase() : "";
+    $("selId").textContent = o ? o.id + " " + SHAPES[o.type].label.toLowerCase() + (o.name ? " · " + o.name : "") : "";
+    $("dimF").disabled = !!(o && (!solid(o) || SHAPES[o.type].single));
     fillInputs();
     updateDims();
   }
@@ -889,24 +1212,44 @@ const GEMINI_MODELS = ["gemini-flash-latest", "gemini-2.5-flash", "gemini-2.0-fl
     $("dimW").value = Math.round(m.scale.x);
     $("dimH").value = Math.round(m.scale.y * 2) / 2;
     $("dimD").value = Math.round(m.scale.z);
+    $("dimF").value = solid(selected) ? floorsOf(selected) : "";
+    $("posX").value = Math.round(m.position.x);
+    $("posZ").value = Math.round(m.position.z);
     let deg = Math.round(THREE.MathUtils.radToDeg(m.rotation.y));
     if (deg > 180) deg -= 360; if (deg <= -180) deg += 360;
     $("rot").value = deg;
   }
-  function readInputs() {
+  function readInputs(e) {
     if (!selected) return;
     pushHistory();
     const m = selected.mesh;
     const num = (id, lo, hi, cur) => { const v = parseFloat($(id).value); return isFinite(v) ? THREE.MathUtils.clamp(v, lo, hi) : cur; };
     const oldH = m.scale.y;
-    m.scale.x = num("dimW", 1, 60, m.scale.x);
-    m.scale.z = num("dimD", 1, 60, m.scale.z);
-    m.scale.y = num("dimH", 1, 80, m.scale.y);
+    m.scale.x = num("dimW", 1, 300, m.scale.x);
+    m.scale.z = num("dimD", 1, 300, m.scale.z);
+    if (e && e.target && e.target.id === "dimF") m.scale.y = num("dimF", 1, 85, Math.round(m.scale.y / FLOOR)) * FLOOR;
+    else m.scale.y = num("dimH", 1, 300, m.scale.y);
     m.position.y += (m.scale.y - oldH) / 2;
+    m.position.x = num("posX", -site.w / 2, site.w / 2, m.position.x);
+    m.position.z = num("posZ", -site.d / 2, site.d / 2, m.position.z);
     m.rotation.y = THREE.MathUtils.degToRad(num("rot", -180, 180, 0));
-    settle(selected); changed();
+    settle(selected); fillInputs(); changed();
   }
-  ["dimW", "dimH", "dimD", "rot"].forEach((id) => $(id).addEventListener("change", readInputs));
+  ["dimW", "dimH", "dimD", "dimF", "posX", "posZ", "rot"].forEach((id) => $(id).addEventListener("change", readInputs));
+
+  // ---------- Plot inputs ----------
+  function readSite() {
+    pushHistory();
+    const n = (id, lo, hi, cur) => { const v = parseFloat($(id).value); return isFinite(v) ? THREE.MathUtils.clamp(v, lo, hi) : cur; };
+    const ow = site.w, od = site.d;
+    site.w = Math.round(n("siteW", 20, 300, site.w)); site.d = Math.round(n("siteD", 20, 300, site.d));
+    site.limH = n("limH", 4, 300, site.limH); site.limC = Math.round(n("limC", 5, 100, site.limC));
+    siteInputs();
+    if (ow !== site.w || od !== site.d) { buildSite(); objects.forEach(settle); flyTo("axo"); }
+    if (selected) fillInputs();
+    updateCount(); changed();
+  }
+  ["siteW", "siteD", "limH", "limC"].forEach((id) => $(id).addEventListener("change", readSite));
 
   function setMode(mode) {
     tc.setMode(mode);
@@ -943,12 +1286,18 @@ const GEMINI_MODELS = ["gemini-flash-latest", "gemini-2.5-flash", "gemini-2.0-fl
         // put a roof straight on top of the selected volume
         const m = selected.mesh;
         opts = { dims: [Math.round(m.scale.x), def.dims[1], Math.round(m.scale.z)], pos: [m.position.x, m.position.y + m.scale.y / 2 + def.dims[1] / 2, m.position.z], rot: THREE.MathUtils.radToDeg(m.rotation.y) };
+      } else if (def.open && selected && solid(selected)) {
+        // a canopy goes in front of the selected volume, on the street side
+        const b = planBox(selected);
+        opts = { pos: [(b.x0 + b.x1) / 2, null, b.z1 + def.dims[2] / 2] };
       } else if (!def.roof && selected && !SHAPES[selected.type].roof) {
         // place the new volume right next to the selected one (east side, or west if there is no room)
         const m = selected.mesh, w = def.dims[0];
         let x = m.position.x + m.scale.x / 2 + w / 2;
-        if (x + w / 2 > 30) x = m.position.x - m.scale.x / 2 - w / 2;
+        if (x + w / 2 > site.w / 2) x = m.position.x - m.scale.x / 2 - w / 2;
         opts = { pos: [x, null, m.position.z] };
+        // a stair core rises one floor above the volume it serves (roof access)
+        if (def.core) { const top = m.position.y + m.scale.y / 2; opts.dims = [def.dims[0], Math.max(FLOOR * 2, top + FLOOR), def.dims[2]]; }
       } else if (!def.roof) {
         const p = freeSpot(def.dims[0], def.dims[2]);
         if (p) opts = { pos: [p[0], null, p[1]] };
@@ -972,33 +1321,128 @@ const GEMINI_MODELS = ["gemini-flash-latest", "gemini-2.5-flash", "gemini-2.0-fl
     select(hit ? hit.object.userData.obj : null);
   });
   window.addEventListener("keydown", (e) => {
-    if (document.body.classList.contains("is-intro")) return;
+    if (document.body.classList.contains("is-intro") || !$("planModal").hidden) return;
     if (e.target && e.target.closest && e.target.closest("input, select, textarea")) return;
     const mod = e.ctrlKey || e.metaKey;
     if (mod && e.key.toLowerCase() === "z" && !e.shiftKey) { e.preventDefault(); undo(); return; }
     if (mod && (e.key.toLowerCase() === "y" || (e.key.toLowerCase() === "z" && e.shiftKey))) { e.preventDefault(); redo(); return; }
     if ((e.key === "Delete" || e.key === "Backspace") && selected) { pushHistory(); removeObject(selected); changed(); }
     if (e.key === "Escape") select(null);
+    const arrows = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
+    if (arrows[e.key] && selected && !mod) {
+      e.preventDefault();
+      const s = e.shiftKey ? 5 : 1, [dx, dz] = arrows[e.key];
+      if (!e.repeat) pushHistory();
+      moveWithStack(selected, dx * s, dz * s);
+      fillInputs(); changed();
+    }
   });
 
-  function updateCount() { $("countChip").textContent = objects.length + (objects.length === 1 ? " volume" : " volumes") + " · site 60 × 60 m"; updateStats(); }
+  // ---------- Drag a volume across the plot (mouse or finger) ----------
+  // Whatever stands on the volume (a roof, an upper block) moves with it.
+  function stackOn(o) {
+    const out = [o];
+    for (let i = 0; i < out.length; i++) {
+      const a = boxOf(out[i]);
+      objects.forEach((p) => {
+        if (out.includes(p)) return;
+        const b = boxOf(p), m = p.mesh;
+        if (Math.abs(b.y0 - a.y1) < 0.3 && m.position.x > a.x0 && m.position.x < a.x1 && m.position.z > a.z0 && m.position.z < a.z1) out.push(p);
+      });
+    }
+    return out;
+  }
+  function moveWithStack(o, dx, dz) {
+    const group = stackOn(o);
+    const m = o.mesh, x0 = m.position.x, z0 = m.position.z;
+    m.position.x += dx; m.position.z += dz; settle(o);
+    const rx = m.position.x - x0, rz = m.position.z - z0;
+    group.slice(1).forEach((p) => { p.mesh.position.x += rx; p.mesh.position.z += rz; settle(p); });
+  }
+  const dragPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+  const dragHit = new THREE.Vector3();
+  let drag = null;
+  function rayFrom(e) {
+    const r = renderer.domElement.getBoundingClientRect();
+    ptr.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
+    ray.setFromCamera(ptr, camera);
+  }
+  stage.addEventListener("pointerdown", (e) => {
+    if (e.target !== renderer.domElement || e.button > 0 || !objects.length) return;
+    rayFrom(e);
+    // leave the arrows/rings of the gizmo to the gizmo
+    const giz = tc.children[0] && tc.children[0].picker && tc.children[0].picker[tc.mode];
+    if (selected && giz && ray.intersectObjects(giz.children, true).length) return;
+    const hit = ray.intersectObjects(objects.map((o) => o.mesh), false)[0];
+    if (!hit) return;
+    const o = hit.object.userData.obj;
+    e.stopPropagation();
+    downAt = null;
+    if (o !== selected) select(o);
+    dragPlane.constant = -(o.mesh.position.y - o.mesh.scale.y / 2);
+    if (!ray.ray.intersectPlane(dragPlane, dragHit)) return;
+    drag = { o, id: e.pointerId, sx: e.clientX, sy: e.clientY, off: [o.mesh.position.x - dragHit.x, o.mesh.position.z - dragHit.z], moved: false };
+    orbit.enabled = false;
+  }, true);
+  window.addEventListener("pointermove", (e) => {
+    if (!drag || e.pointerId !== drag.id) return;
+    if (!drag.moved && Math.hypot(e.clientX - drag.sx, e.clientY - drag.sy) < 4) return;
+    rayFrom(e);
+    if (!ray.ray.intersectPlane(dragPlane, dragHit)) return;
+    if (!drag.moved) { drag.moved = true; pushHistory(); }
+    const m = drag.o.mesh;
+    const nx = Math.round(dragHit.x + drag.off[0]), nz = Math.round(dragHit.z + drag.off[1]);
+    if (nx !== m.position.x || nz !== m.position.z) { moveWithStack(drag.o, nx - m.position.x, nz - m.position.z); fillInputs(); markStale(); }
+  });
+  function endDrag(e) {
+    if (!drag || (e && e.pointerId !== drag.id)) return;
+    const d = drag; drag = null; orbit.enabled = true;
+    if (d.moved) {
+      const m = d.o.mesh, x0 = m.position.x, z0 = m.position.z;
+      snapToNeighbors(d.o);
+      const rx = m.position.x - x0, rz = m.position.z - z0;
+      if (rx || rz) stackOn(d.o).slice(1).forEach((p) => { p.mesh.position.x += rx; p.mesh.position.z += rz; settle(p); });
+      changed();
+    }
+  }
+  window.addEventListener("pointerup", endDrag);
+  window.addEventListener("pointercancel", endDrag);
+  if (window.matchMedia("(pointer: coarse)").matches) tc.setSize(1.4);
+
+  function updateCount() { $("countChip").textContent = objects.length + (objects.length === 1 ? " volume" : " volumes") + " · plot " + site.w + " × " + site.d + " m"; updateStats(); }
 
   // ---------- Model state: snapshot, undo/redo, autosave ----------
   function snapshot() {
     return {
       purpose: $("purpose").value,
-      objs: objects.map((o) => ({ id: o.id, type: o.type, zone: o.zone, w: o.mesh.scale.x, h: o.mesh.scale.y, d: o.mesh.scale.z, x: o.mesh.position.x, y: o.mesh.position.y, z: o.mesh.position.z, r: THREE.MathUtils.radToDeg(o.mesh.rotation.y) })),
+      site: { ...site },
+      brief: $("briefInput").value.slice(0, 600),
+      objs: objects.map((o) => ({ id: o.id, type: o.type, zone: o.zone, name: o.name || undefined, pl: o.plans || undefined, w: o.mesh.scale.x, h: o.mesh.scale.y, d: o.mesh.scale.z, x: o.mesh.position.x, y: o.mesh.position.y, z: o.mesh.position.z, r: THREE.MathUtils.radToDeg(o.mesh.rotation.y) })),
     };
   }
   function restore(snap) {
     clearAll();
     if (snap.purpose) setPurpose(snap.purpose);
     const n = (v, d) => (isFinite(+v) ? +v : d);
+    const s0 = snap.site || {};
+    const nw = Math.min(300, Math.max(20, Math.round(n(s0.w, 60)))), nd = Math.min(300, Math.max(20, Math.round(n(s0.d, 60))));
+    site.limH = Math.min(300, Math.max(4, n(s0.limH, 50))); site.limC = Math.min(100, Math.max(5, Math.round(n(s0.limC, 60))));
+    if (nw !== site.w || nd !== site.d) { site.w = nw; site.d = nd; buildSite(); }
+    siteInputs();
+    $("briefInput").value = typeof snap.brief === "string" ? snap.brief.slice(0, 600) : "";
     (snap.objs || []).slice(0, 200).forEach((s) => {
       if (!s || typeof s !== "object") return;
       const id = /^V\d+$/.test(String(s.id)) ? String(s.id) : undefined;
       const zone = ZONES[s.zone] ? s.zone : null;
-      addObject(String(s.type), { id, zone, dims: [Math.min(60, Math.max(1, n(s.w, 10))), Math.min(80, Math.max(1, n(s.h, 10))), Math.min(60, Math.max(1, n(s.d, 10)))], pos: [n(s.x, 0), n(s.y, 5), n(s.z, 0)], rot: n(s.r, 0) });
+      const ob = addObject(String(s.type), { id, zone, name: typeof s.name === "string" ? s.name : "", dims: [Math.min(300, Math.max(1, n(s.w, 10))), Math.min(300, Math.max(1, n(s.h, 10))), Math.min(300, Math.max(1, n(s.d, 10)))], pos: [n(s.x, 0), n(s.y, 5), n(s.z, 0)], rot: n(s.r, 0) });
+      if (s.pl && typeof s.pl === "object") {
+        const pl = {};
+        Object.keys(s.pl).slice(0, 90).forEach((k) => {
+          if (!/^\d+$/.test(k) || !Array.isArray(s.pl[k])) return;
+          pl[k] = s.pl[k].slice(0, 80).map((r) => ({ name: String((r && r.name) || "Room").slice(0, 28), kind: ["room", "corridor", "core", "big"].includes(r && r.kind) ? r.kind : "room", x0: n(r && r.x0, 0), x1: n(r && r.x1, 0), z0: n(r && r.z0, 0), z1: n(r && r.z1, 0) }));
+        });
+        ob.plans = pl; ob.planKey = Math.round(ob.mesh.scale.x * 10) + "," + Math.round(ob.mesh.scale.z * 10) + "," + Math.round(ob.mesh.scale.y * 10);
+      }
     });
     renderLegend();
   }
@@ -1015,6 +1459,11 @@ const GEMINI_MODELS = ["gemini-flash-latest", "gemini-2.5-flash", "gemini-2.0-fl
     restore(JSON.parse(future.pop())); syncUndo(); changed(false);
   }
   function syncUndo() { $("undoBtn").disabled = !past.length; $("redoBtn").disabled = !future.length; }
+  $("detailBtn").onclick = () => {
+    showDetail = showContext = !showDetail;
+    $("detailBtn").setAttribute("aria-pressed", showDetail);
+    objects.forEach(refreshDetail); buildContext();
+  };
   $("undoBtn").onclick = undo;
   $("redoBtn").onclick = redo;
 
@@ -1101,53 +1550,61 @@ const GEMINI_MODELS = ["gemini-flash-latest", "gemini-2.5-flash", "gemini-2.0-fl
     } catch (err) { setStatus("err", "That file isn't an Archi Puzzle project."); }
   });
 
-  // One example per building type: [shape, [width, height, depth], [x, centerY or null for ground, z], rotation]
+  // One example per building type: [shape, [width, height, depth], [x, centerY or null for ground, z], rotation, zone, name]
+  // Each one passes the building rules: a stair core where needed, wings that get daylight, everything joined, an entrance.
   const EXAMPLES = {
     "School": [
-      ["box", [36, 10.5, 14], [0, null, 0]],          // classrooms
-      ["cylinder", [12, 14, 12], [-23, null, 3]],     // assembly hall
-      ["tower", [10, 24.5, 10], [21, null, -3]],      // stairs and lifts
-      ["prism", [14, 5, 36], [0, 13, 0], 90],         // roof over classrooms
-      ["lwing", [16, 7, 18], [9, null, 16]],          // entrance and canteen
+      ["wing", [36, 10.5, 14], [0, null, 0], 0, "main", "Classroom wing"],
+      ["prism", [14, 5, 36], [0, 13, 0], 90, null, "Roof"],
+      ["cylinder", [12, 10.5, 12], [-23, null, 3], 0, "public", "Assembly hall"],
+      ["core", [6, 14, 8], [21, null, -3], 0, "circulation", "Stair core"],
+      ["lwing", [16, 7, 18], [9, null, 16], 0, "public", "Canteen"],
+      ["canopy", [10, 4, 4], [9, null, 27], 0, "entrance", "Main entrance"],
     ],
     "Residential building": [
-      ["box", [36, 31.5, 12], [-6, null, -8]],        // 9-storey apartment slab
-      ["tower", [12, 45.5, 12], [20, null, 6]],       // 13-storey point tower
-      ["pyramid", [12, 4, 12], [20, 47.5, 6]],        // tower roof
-      ["box", [10, 3.5, 8], [5, null, 3]],            // entrance lobby
-      ["lwing", [14, 10.5, 14], [-18, null, 14]],     // low townhouses
+      ["box", [36, 31.5, 12], [-6, null, -8], 0, "main", "Apartment block"],
+      ["core", [6, 35, 8], [15, null, -8], 0, "circulation", "Stair core"],
+      ["tower", [12, 45.5, 12], [20, null, 6], 0, "main", "Apartment tower"],
+      ["pyramid", [12, 4, 12], [20, 47.5, 6], 0, null, "Roof"],
+      ["box", [10, 3.5, 10], [9, null, 3], 0, "entrance", "Lobby"],
+      ["lwing", [14, 10.5, 14], [-18, null, 5], 0, "main", "Townhouses"],
+      ["canopy", [8, 4, 4], [9, null, 10], 0, "entrance", "Entrance canopy"],
     ],
     "Museum": [
-      ["ucourt", [36, 10.5, 28], [0, null, -6]],      // galleries around a courtyard
-      ["pyramid", [10, 7, 10], [0, null, 2]],         // glass entrance pyramid
-      ["cylinder", [12, 14, 12], [-23, null, 16]],    // café rotunda
-      ["box", [14, 7, 10], [22, null, 17]],           // storage and workshops
+      ["ucourt", [36, 10.5, 28], [0, null, -6], 0, "main", "Galleries"],
+      ["pyramid", [10, 7, 10], [0, null, 2], 0, "entrance", "Glass entrance"],
+      ["core", [6, 14, 8], [21, null, -6], 0, "circulation", "Stair core"],
+      ["cylinder", [12, 7, 12], [-23, null, 14], 0, "public", "Café rotunda"],
+      ["box", [14, 7, 10], [22, null, 13], 0, "service", "Workshops"],
     ],
     "Office building": [
-      ["box", [40, 7, 26], [0, null, 2]],             // 2-storey podium
-      ["tower", [18, 42, 18], [8, 28, -2]],           // 12-storey office tower on the podium
-      ["cylinder", [10, 7, 10], [-12, 10.5, 2]],      // rooftop meeting rooms
-      ["box", [8, 3.5, 6], [-14, null, 19]],          // entrance pavilion
+      ["box", [40, 7, 24], [0, null, 2], 0, "public", "Podium"],
+      ["tower", [18, 42, 18], [8, 28, -2], 0, "main", "Office tower"],
+      ["cylinder", [10, 7, 10], [-12, 10.5, 2], 0, "public", "Meeting rooms"],
+      ["core", [6, 49, 8], [23, null, -2], 0, "circulation", "Stair core"],
+      ["canopy", [8, 4, 4], [-14, null, 16], 0, "entrance", "Entrance canopy"],
     ],
     "Library": [
-      ["box", [30, 10.5, 22], [-4, null, -4]],        // reading rooms
-      ["prism", [22, 5, 30], [-4, 13, -4], 90],       // gable roof with skylights
-      ["cylinder", [16, 14, 16], [19, null, 6]],      // round reading hall
-      ["tower", [12, 17.5, 12], [-24, null, -21]],    // book storage tower
-      ["box", [10, 4, 6], [-4, null, 10]],            // entrance and lending desk
+      ["box", [30, 10.5, 22], [-4, null, -4], 0, "main", "Reading rooms"],
+      ["prism", [22, 5, 30], [-4, 13, -4], 90, null, "Roof"],
+      ["cylinder", [16, 14, 16], [19, null, 6], 0, "public", "Reading hall"],
+      ["tower", [12, 17.5, 12], [-24, null, -21], 0, "service", "Book stacks"],
+      ["core", [6, 14, 6], [14, null, -12], 0, "circulation", "Stair core"],
+      ["box", [10, 4, 6], [-4, null, 10], 0, "entrance", "Entrance and lending"],
     ],
     "Sports complex": [
-      ["box", [44, 14, 30], [0, null, -8]],           // main sports hall
-      ["prism", [30, 6, 44], [0, 17, -8], 90],        // hall roof
-      ["box", [24, 7, 12], [-8, null, 14]],           // entrance and changing rooms
-      ["cylinder", [12, 10.5, 12], [16, null, 15]],   // café and stands
+      ["hall", [44, 14, 30], [0, null, -8], 0, "main", "Sports hall"],
+      ["prism", [30, 6, 44], [0, 17, -8], 90, null, "Roof"],
+      ["wing", [24, 7, 12], [-8, null, 13], 0, "service", "Changing rooms"],
+      ["cylinder", [12, 7, 12], [16, null, 13], 0, "public", "Café and stands"],
+      ["canopy", [10, 4, 4], [-8, null, 21], 0, "entrance", "Main entrance"],
     ],
   };
   let pristineExample = false;
   function loadExample() {
     clearAll();
-    (EXAMPLES[$("purpose").value] || EXAMPLES.School).forEach(([type, dims, pos, rot]) => addObject(type, { dims, pos, rot: rot || 0 }));
-    select(null);
+    (EXAMPLES[$("purpose").value] || EXAMPLES.School).forEach(([type, dims, pos, rot, zone, name]) => addObject(type, { dims, pos, rot: rot || 0, zone: zone || null, name: name || "" }));
+    select(null); renderLegend();
     pristineExample = true;
   }
   function clearAll() {
@@ -1198,7 +1655,7 @@ Functional zoning rules:
 - Sports complex: entrance with changing rooms nearby; the main hall or pool is the main space (a large volume); stands and café are the public area; ventilation and water treatment are technical rooms.
 - A tall narrow volume often suits vertical circulation or the dominant; a low long volume suits main spaces; a small volume at the edge suits the entrance or the service area. Roofs belong to the volume they sit on.`;
 
-  const SHAPE_HELP = "cube, box (rectangular block), tower, lwing (L-shaped wing), ucourt (U-shaped block around a courtyard), cylinder, prism (gable roof; its ridge runs along depth_m), pyramid (hip roof)";
+  const SHAPE_HELP = "wing (rooms along a corridor, keep it 10–16 m deep), hall (one tall open space such as a gym or exhibition hall), core (stair and lift core, needed in every building of 3 or more floors, put it where wings meet), atrium (glass hall that joins volumes), link (corridor between two volumes), canopy (open entrance roof on posts, no floor area), cube, box (rectangular block), tower, lwing (L-shaped wing), ucourt (U-shaped block around a courtyard), cylinder, prism (gable roof; its ridge runs along depth_m), pyramid (hip roof)";
 
   function volumesData() {
     return objects.map((o) => {
@@ -1207,10 +1664,56 @@ Functional zoning rules:
       return {
         id: o.id, shape: o.type,
         width_m: Math.round(m.scale.x), depth_m: Math.round(m.scale.z), height_m: Math.round(m.scale.y * 2) / 2,
-        floors: SHAPES[o.type].roof ? 0 : Math.max(1, Math.round(m.scale.y / FLOOR)),
+        floors: floorsOf(o),
         x_m: Math.round(m.position.x), z_m: Math.round(m.position.z),
         base_m: Math.round((m.position.y - m.scale.y / 2) * 2) / 2, rotation_deg: deg,
       };
+    });
+  }
+
+  function siteText() {
+    return `Plot: ${site.w}×${site.d} m (${site.w * site.d} m²), center at (0,0), x to the east, z to the south, y up, units in meters. Every volume must stay fully inside the plot: x_m ± half its width between ${-site.w / 2} and ${site.w / 2}, z_m ± half its depth between ${-site.d / 2} and ${site.d / 2}.
+Planning rules: height limit ${site.limH} m including roofs; maximum site coverage ${site.limC} % (ground footprint at most ${Math.round(site.w * site.d * site.limC / 100)} m²).`;
+  }
+
+  function generatePrompt(brief) {
+    const info = TYPE_INFO[$("purpose").value] || TYPE_INFO.School;
+    return `You are an architect making the first massing model for a real project in Archi PUZZLE AI. Design a complete, realistic building for the brief, on the plot, within the rules.
+
+Building type: ${$("purpose").value}
+${siteText()}
+Typical need: about ${info.per} m² of floor area per person (${info.unit}). One floor is 3.5 m; big halls may be 7–14 m high.
+Student's brief: ${brief ? JSON.stringify(brief) : "(none: choose a typical program of a medium size for this building type)"}
+Shapes you can use: ${SHAPE_HELP}.
+
+Knowledge base:
+${KNOWLEDGE}
+
+Design rules:
+- 3 to 10 volumes that read as one building: ground volumes touch side by side or are joined by a link; they must not overlap. A volume on top of another has base_m = the height of the one below and stays within its footprint. A roof (prism/pyramid) has the same width, depth, x, z and rotation as the volume it sits on.
+- Floor area = footprint × floors. Make the total floor area fit the number of people in the brief.
+- Heights of normal volumes are multiples of 3.5 m. Respect the height limit and the coverage limit.
+- Keep the entrance facing the south (positive z) side and leave open space on the plot for paths, parking and greenery.
+- Give every volume a "zone" (entrance, main, public, service, circulation, technical) and a short "name" (2–3 words).
+
+Reply with only JSON in this shape:
+{"reply":"2–3 sentences in English: what you designed, the total floor area and how many people it fits.","actions":[{"op":"add","shape":"box","width_m":36,"depth_m":14,"height_m":10.5,"x_m":0,"z_m":-6,"base_m":0,"rotation_deg":0,"zone":"main","name":"Classroom wing"}]}`;
+  }
+
+  const BRIEFS = {
+    "School": ["A school for 400 students, 3 floors, with a gym", "A small primary school for 200 children, 2 floors"],
+    "Residential building": ["Apartments for about 300 residents with a courtyard", "A 16-storey tower with shops on the ground floor"],
+    "Museum": ["A city history museum with 4 galleries and a café", "A small art gallery with a sculpture courtyard"],
+    "Office building": ["Offices for 600 people with a lobby and a café", "A 4-storey office for a design studio of 120 people"],
+    "Library": ["A city library with 200 reading places and a lecture hall", "A quiet university library, 3 floors"],
+    "Sports complex": ["A sports centre with a pool and a gym hall", "A football training hall with stands for 500"],
+  };
+  function renderBriefChips() {
+    const box = $("briefChips"); box.textContent = "";
+    (BRIEFS[$("purpose").value] || []).forEach((t) => {
+      const b = document.createElement("button"); b.type = "button"; b.textContent = t;
+      b.onclick = () => { $("briefInput").value = t; $("briefInput").focus(); };
+      box.append(b);
     });
   }
 
@@ -1218,7 +1721,9 @@ Functional zoning rules:
     return `You are an architect's AI assistant in Archi PUZZLE AI, a 3D builder for architecture students. You will receive a 3D composition (volumes, sizes, positions) and the building type. Evaluate the balance, proportion and rhythm of the composition, propose functional zoning for the volumes, and give 3–5 specific recommendations to improve the form.
 
 Building type: ${$("purpose").value}
-Site: 60×60 m site, center at (0,0), x to the east, z to the south, y up, units in meters. base_m is the height of the bottom of a volume (0 = ground; above 0 means the volume sits on another volume).
+${siteText()} base_m is the height of the bottom of a volume (0 = ground; above 0 means the volume sits on another volume).
+${$("briefInput").value.trim() ? "Student's brief: " + JSON.stringify($("briefInput").value.trim()) : ""}
+Rule problems the tool found: ${JSON.stringify(checks(totals()))}
 Shapes: ${SHAPE_HELP}.
 
 Composition (JSON):
@@ -1243,7 +1748,7 @@ Reply with only JSON in this shape:
     return `You edit a 3D massing model in Archi PUZZLE AI, a tool for architecture students. Carry out the student's request by returning edit actions.
 
 Building type: ${$("purpose").value}
-Site: 60×60 m, center at (0,0), x to the east, z to the south, y up, units in meters. Keep every volume inside x and z from -30 to 30.
+${siteText()}
 Shapes you can add: ${SHAPE_HELP}.
 One floor is 3.5 m. base_m is the height of the bottom of a volume: 0 = on the ground. A roof or a volume placed on top of another volume gets base_m = that volume's base_m + height_m and usually the same x_m, z_m, width_m, depth_m and rotation_deg.
 Volumes may touch but should not overlap unless one sits on top of another. "Next to" means touching side by side.
@@ -1260,7 +1765,7 @@ Action formats:
 {"op":"add","shape":"tower","width_m":10,"depth_m":10,"height_m":28,"x_m":20,"z_m":-5,"base_m":0,"rotation_deg":0}
 {"op":"update","id":"V3","height_m":24.5}   (give only the fields that change: width_m, depth_m, height_m, x_m, z_m, base_m, rotation_deg)
 {"op":"delete","id":"V2"}
-Sizes: 1–60 m wide or deep, up to 80 m high. Use the real ids from the list and exactly the keys shown above ("op", "id", "shape", "width_m", "depth_m", "height_m", "x_m", "z_m", "base_m", "rotation_deg"). Give only fields that change, never null.
+Sizes: at least 1 m; keep the height limit unless the student asks otherwise. Use the real ids from the list and exactly the keys shown above ("op", "id", "shape", "width_m", "depth_m", "height_m", "x_m", "z_m", "base_m", "rotation_deg"). Give only fields that change, never null.
 The request may be a recommendation from an earlier review: carry out every part of it that is still different in the current model (for example move a volume AND add the connecting link it mentions). If a part is already true, skip it and say so in "reply". Return an empty actions list only if nothing at all needs to change, and then explain why in "reply".`;
   }
 
@@ -1275,7 +1780,8 @@ The request may be a recommendation from an earlier review: carry out every part
       const diag = !window.claude ? "no-runtime" : (typeof window.claude.use !== "function" ? "no-use" : "sample-null");
       const msg = "The AI isn't connected here. Open the page on claude.ai while signed in. (code: " + diag + ")";
       setStatus("warn", msg); setCmdStatus("warn", msg);
-      $("analyzeBtn").disabled = true; $("cmdBtn").disabled = true;
+      $("analyzeBtn").disabled = true; $("cmdBtn").disabled = true; $("genBtn").disabled = true;
+      setGenStatus("warn", msg);
     }
   });
 
@@ -1296,7 +1802,7 @@ The request may be a recommendation from an earlier review: carry out every part
         if (e && e.name === "AbortError") throw { code: "cancelled" };
         throw { code: "upstream_error" };
       }
-      if (res.status === 404) { lastErr = { code: "upstream_error" }; continue; }
+      if (res.status === 404 || res.status >= 500) { lastErr = { code: res.status >= 500 ? "busy" : "upstream_error" }; continue; }
       if (res.status === 429) throw { code: "rate_limited" };
       if (res.status === 400 || res.status === 401 || res.status === 403) throw { code: "bad_key" };
       if (!res.ok) throw { code: "upstream_error" };
@@ -1334,7 +1840,9 @@ The request may be a recommendation from an earlier review: carry out every part
     refused: "The AI couldn't do this one. Change the request and try again.",
     empty_completion: "The answer was empty. Try once more.",
     prompt_too_large: "That's too many volumes at once. Remove a few.",
-    bad_key: "The Gemini key doesn't work. Check the key in the page code.",
+    bad_key: "The AI server refused the request. Try again in a minute.",
+    busy: "The AI is busy right now. Wait a few seconds and try again.",
+    upstream_error: "The AI server had a problem. Try again.",
     no_ai: "The AI isn't connected on this page.",
   };
   const PERMANENT = ["not_granted", "sampling_disabled", "not_declared", "capability_disabled", "capability_removed"];
@@ -1355,6 +1863,7 @@ The request may be a recommendation from an earlier review: carry out every part
   const setCmdStatus = (k, t, s) => statusInto($("cmdStatus"), k, t, s);
 
   let analyzed = false;
+  let lastReview = null;
   let busy = false;
   let ctl = null;
   function markStale() {
@@ -1395,6 +1904,7 @@ The request may be a recommendation from an earlier review: carry out every part
     });
     objects.forEach(setColor);
     renderLegend();
+    lastReview = res;
     showReport(res);
   }
 
@@ -1490,6 +2000,7 @@ The request may be a recommendation from an earlier review: carry out every part
   async function runCommand(text, fromApply = false) {
     const btn = $("cmdBtn");
     if (cmdBusy) { if (!fromApply && cmdCtl) cmdCtl.abort(); return -1; }
+    if (genBusy) { setCmdStatus("warn", "Wait until the AI finishes the design."); return -1; }
     if (!text) { setCmdStatus("warn", "Write what you want the AI to change first."); $("cmdInput").focus(); return -1; }
     if (!aiAvailable()) return -1;
     cmdBusy = true; cmdCtl = new AbortController();
@@ -1538,16 +2049,20 @@ The request may be a recommendation from an earlier review: carry out every part
       width_m: pick(a, ["width_m", "width", "w"]), depth_m: pick(a, ["depth_m", "depth", "d", "length_m", "length"]), height_m: pick(a, ["height_m", "height", "h"]),
       x_m: pick(a, ["x_m", "x"]) ?? (pos.x ?? null), z_m: pick(a, ["z_m", "z"]) ?? (pos.z ?? null),
       base_m: pick(a, ["base_m", "base", "y_m", "elevation_m", "elevation"]), rotation_deg: pick(a, ["rotation_deg", "rotation", "rot", "angle"]),
+      zone: pick(a, ["zone", "function", "use"]), name: pick(a, ["name", "label", "title"]),
     };
   }
   let lastReply = "";
-  function applyActions(res) {
+  function applyActions(res, replace = false) {
     if (!res || typeof res !== "object") throw { code: "invalid_json" };
     lastReply = String(res.reply || res.message || res.explanation || "");
-    const list = Array.isArray(res) ? res : (res.actions || res.changes || res.edits || res.operations || []);
-    const acts = (Array.isArray(list) ? list : [list]).slice(0, 20).map(normAction).filter(Boolean);
+    const list = Array.isArray(res) ? res : (res.actions || res.changes || res.edits || res.operations || res.volumes || []);
+    let acts = (Array.isArray(list) ? list : [list]).slice(0, 20).map(normAction).filter(Boolean);
+    if (replace) acts = acts.filter((a) => a.op === "add" || (!a.op && a.shape)).map((a) => ({ ...a, op: "add" }));
     if (!acts.length) return 0;
     pushHistory();
+    if (replace) { clearAll(); showReport(null); analyzed = false; lastReview = null; }
+    const W2 = site.w / 2, D2 = site.d / 2, MAXS = Math.max(site.w, site.d);
     let count = 0;
     for (const a of acts) {
       const op = a.op;
@@ -1562,10 +2077,11 @@ The request may be a recommendation from an earlier review: carry out every part
         if (type === "gable" || type === "gableroof" || type === "roof") type = "prism";
         if (!SHAPES[type]) type = "box";
         const def = SHAPES[type];
-        const w = num(a.width_m, 1, 60) || def.dims[0], h = num(a.height_m, 1, 80) || def.dims[1], d = num(a.depth_m, 1, 60) || def.dims[2];
-        const base = num(a.base_m, 0, 120) || 0;
-        const x = num(a.x_m, -30, 30) ?? 0, z = num(a.z_m, -30, 30) ?? 0;
-        addObject(type, { dims: [w, h, d], pos: [x, base + h / 2, z], rot: num(a.rotation_deg, -180, 180) || 0 });
+        const w = num(a.width_m, 1, MAXS) || def.dims[0], h = num(a.height_m, 1, 300) || def.dims[1], d = num(a.depth_m, 1, MAXS) || def.dims[2];
+        const base = num(a.base_m, 0, 300) || 0;
+        const x = num(a.x_m, -W2, W2) ?? 0, z = num(a.z_m, -D2, D2) ?? 0;
+        const zone = ZONES[String(a.zone || "").toLowerCase()] ? String(a.zone).toLowerCase() : null;
+        addObject(type, { dims: [w, h, d], pos: [x, base + h / 2, z], rot: num(a.rotation_deg, -180, 180) || 0, zone, name: a.name ? String(a.name) : "" });
         count++;
       } else if (op === "update") {
         const o = objects.find((x) => x.id === String(a.id));
@@ -1573,11 +2089,11 @@ The request may be a recommendation from an earlier review: carry out every part
         const m = o.mesh;
         const before = [m.scale.x, m.scale.y, m.scale.z, m.position.x, m.position.y, m.position.z, m.rotation.y].map((v) => Math.round(v * 100)).join(",");
         const base = m.position.y - m.scale.y / 2;
-        const w = num(a.width_m, 1, 60), h = num(a.height_m, 1, 80), d = num(a.depth_m, 1, 60);
+        const w = num(a.width_m, 1, MAXS), h = num(a.height_m, 1, 300), d = num(a.depth_m, 1, MAXS);
         if (w) m.scale.x = w; if (d) m.scale.z = d; if (h) m.scale.y = h;
-        const nb = num(a.base_m, 0, 120);
+        const nb = num(a.base_m, 0, 300);
         m.position.y = (nb != null ? nb : base) + m.scale.y / 2;
-        const x = num(a.x_m, -30, 30), z = num(a.z_m, -30, 30), r = num(a.rotation_deg, -180, 180);
+        const x = num(a.x_m, -W2, W2), z = num(a.z_m, -D2, D2), r = num(a.rotation_deg, -180, 180);
         if (x != null) m.position.x = x; if (z != null) m.position.z = z; if (r != null) m.rotation.y = THREE.MathUtils.degToRad(r);
         settle(o);
         const after = [m.scale.x, m.scale.y, m.scale.z, m.position.x, m.position.y, m.position.z, m.rotation.y].map((v) => Math.round(v * 100)).join(",");
@@ -1585,9 +2101,62 @@ The request may be a recommendation from an earlier review: carry out every part
       }
     }
     if (selected) fillInputs();
+    renderLegend();
     if (count) changed(); else past.pop(), syncUndo();
     return count;
   }
+
+  // The AI sometimes lets volumes run into each other: push the smaller one out until they only touch.
+  function resolveOverlaps() {
+    for (let pass = 0; pass < 40; pass++) {
+      let moved = false;
+      const vols = objects.filter(solid);
+      for (let i = 0; i < vols.length; i++) for (let j = i + 1; j < vols.length; j++) {
+        const A = vols[i], B = vols[j], a = planBox(A), b = planBox(B);
+        const ox = Math.min(a.x1, b.x1) - Math.max(a.x0, b.x0), oz = Math.min(a.z1, b.z1) - Math.max(a.z0, b.z0), oy = Math.min(a.y1, b.y1) - Math.max(a.y0, b.y0);
+        if (ox <= 0.5 || oz <= 0.5 || oy <= 0.5) continue;
+        const areaA = (a.x1 - a.x0) * (a.z1 - a.z0), areaB = (b.x1 - b.x0) * (b.z1 - b.z0);
+        const [mv, fx] = areaA <= areaB ? [A, B] : [B, A];
+        const pm = mv.mesh.position, pf = fx.mesh.position;
+        if (ox < oz) moveWithStack(mv, Math.ceil(ox) * (pm.x >= pf.x ? 1 : -1), 0);
+        else moveWithStack(mv, 0, Math.ceil(oz) * (pm.z >= pf.z ? 1 : -1));
+        moved = true;
+      }
+      if (!moved) break;
+    }
+    updateStats();
+  }
+
+  // ---------- Design from a brief ----------
+  let genBusy = false, genCtl = null;
+  const setGenStatus = (k, t, s) => statusInto($("genStatus"), k, t, s);
+  $("genBtn").onclick = async () => {
+    const btn = $("genBtn");
+    if (genBusy) { genCtl && genCtl.abort(); return; }
+    if (!aiAvailable()) return;
+    if (cmdBusy || busy) { setGenStatus("warn", "Wait for the AI to finish the other task."); return; }
+    const brief = $("briefInput").value.trim();
+    genBusy = true; genCtl = new AbortController();
+    btn.textContent = "Stop";
+    setGenStatus("info", "Designing on your " + site.w + " × " + site.d + " m plot… 20–60 seconds.", true);
+    try {
+      const res = await askAI(generatePrompt(brief), genCtl.signal);
+      const n = applyActions(res, true);
+      if (!n) { setGenStatus("warn", "The AI didn't return a building. Try again or write the brief differently."); return; }
+      resolveOverlaps();
+      select(null); flyTo("axo");
+      const t = totals(), probs = checks(t);
+      setGenStatus(probs.length ? "warn" : "info", (lastReply ? lastReply + " " : "") + (probs.length ? "Check the rule notes on the left." : "") + " Undo brings back your previous model.");
+      logLine("ai", lastReply || "Designed " + n + " volumes.");
+      logLine("you", "Design: " + (brief || labelOf($("purpose").value)));
+    } catch (e) {
+      const code = e && e.code;
+      if (code === "cancelled") setGenStatus("info", "Stopped.");
+      else setGenStatus("err", ERR[code] || "Couldn't reach the AI. Check your connection and try again.");
+    } finally {
+      genBusy = false; genCtl = null; btn.textContent = "Design the building";
+    }
+  };
 
   // ---------- Save image ----------
   let downloadsP = (window.claude && window.claude.use) ? window.claude.use("downloads").catch(() => null) : Promise.resolve(null);
@@ -1608,6 +2177,344 @@ The request may be a recommendation from an earlier review: carry out every part
     }, "image/png");
   };
 
+  // ---------- Export: shared helper ----------
+  function fileBase() { const name = ($("projName").value || "").trim() || "project"; return name.replace(/[^a-z0-9\-_ ]/gi, "").trim().replace(/\s+/g, "-").toLowerCase() || "project"; }
+  // A tiny ZIP writer (files stored without compression) for formats claude.ai can't download directly, like .obj
+  const CRC = (() => { const t = new Uint32Array(256); for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return t; })();
+  function crc32(b) { let c = 0xFFFFFFFF; for (let i = 0; i < b.length; i++) c = CRC[(c ^ b[i]) & 255] ^ (c >>> 8); return (c ^ 0xFFFFFFFF) >>> 0; }
+  function makeZip(files) {
+    const parts = [], central = []; let off = 0;
+    const u16 = (v) => [v & 255, v >> 8 & 255], u32 = (v) => [v & 255, v >> 8 & 255, v >> 16 & 255, v >>> 24 & 255];
+    files.forEach(({ name, data }) => {
+      const nb = new TextEncoder().encode(name), crc = crc32(data), sz = data.length;
+      const common = [...u16(20), ...u16(0x0800), ...u16(0), ...u16(0), ...u16(0x21), ...u32(crc), ...u32(sz), ...u32(sz), ...u16(nb.length), ...u16(0)];
+      const local = new Uint8Array([...u32(0x04034b50), ...common]);
+      parts.push(local, nb, data);
+      central.push(new Uint8Array([...u32(0x02014b50), ...u16(20), ...common, ...u16(0), ...u16(0), ...u16(0), ...u32(0), ...u32(off)]), nb);
+      off += local.length + nb.length + sz;
+    });
+    const csz = central.reduce((s, b) => s + b.length, 0);
+    const end = new Uint8Array([...u32(0x06054b50), ...u16(0), ...u16(0), ...u16(files.length), ...u16(files.length), ...u32(csz), ...u32(off), ...u16(0)]);
+    return new Blob([...parts, ...central, end], { type: "application/zip" });
+  }
+  async function saveFile(filename, blob) {
+    const dl = await downloadsP;
+    if (dl && /\.obj$/i.test(filename)) {
+      const bytes = new Uint8Array(await blob.arrayBuffer());
+      blob = makeZip([{ name: filename, data: bytes }]);
+      filename = filename.replace(/\.obj$/i, "-3d-model.zip");
+    }
+    if (dl) {
+      try { await dl.save({ filename, data: blob }); }
+      catch (e) { if (e && e.code !== "declined") setStatus("err", "Couldn't download " + filename + "."); }
+      return;
+    }
+    const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = filename;
+    document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+  }
+
+  // ---------- Export: OBJ (meters, Y up; opens in SketchUp, Revit, Rhino, Blender) ----------
+  $("objBtn").onclick = () => {
+    if (!objects.length) { setStatus("warn", "Add at least one volume first."); return; }
+    const L = ["# Archi PUZZLE AI massing model", "# " + (($("projName").value || "").trim() || "Untitled project") + " · " + $("purpose").value, "# units: meters, Y up, X east, Z south"];
+    const v = new THREE.Vector3();
+    let base = 1;
+    objects.forEach((o) => {
+      const m = o.mesh; m.updateMatrixWorld(true);
+      const g = m.geometry, pos = g.attributes.position, idx = g.index;
+      L.push("o " + o.id + "_" + o.type + (o.name ? "_" + o.name.replace(/[^a-z0-9]+/gi, "_") : ""));
+      if (o.zone) L.push("g " + o.zone);
+      for (let i = 0; i < pos.count; i++) { v.fromBufferAttribute(pos, i).applyMatrix4(m.matrixWorld); L.push("v " + v.x.toFixed(3) + " " + v.y.toFixed(3) + " " + v.z.toFixed(3)); }
+      const n = idx ? idx.count : pos.count;
+      for (let i = 0; i < n; i += 3) {
+        const a = (idx ? idx.getX(i) : i) + base, b = (idx ? idx.getX(i + 1) : i + 1) + base, c = (idx ? idx.getX(i + 2) : i + 2) + base;
+        L.push("f " + a + " " + b + " " + c);
+      }
+      base += pos.count;
+    });
+    saveFile(fileBase() + ".obj", new Blob([L.join("\n") + "\n"], { type: "text/plain" }));
+  };
+
+  // ---------- Export: PDF report (a small PDF writer, no library) ----------
+  const WIN = { "×": 0xD7, "²": 0xB2, "·": 0xB7, "—": 0x97, "–": 0x96, "’": 0x92, "‘": 0x91, "“": 0x93, "”": 0x94, "°": 0xB0, "…": 0x85, "•": 0x95, "↔": 0x2D, "↕": 0x7C, "✓": 0x2B };
+  function pdfStr(s) {
+    let out = "";
+    for (const ch of String(s)) {
+      let c = WIN[ch] != null ? WIN[ch] : ch.charCodeAt(0);
+      if (c > 255) c = 63;
+      const t = String.fromCharCode(c);
+      out += t === "(" || t === ")" || t === "\\" ? "\\" + t : t;
+    }
+    return "(" + out + ")";
+  }
+  function wrapText(s, size, width) {
+    const max = Math.max(10, Math.floor(width / (size * 0.5)));
+    const words = String(s).split(/\s+/), lines = []; let cur = "";
+    words.forEach((w) => { if ((cur + " " + w).trim().length > max && cur) { lines.push(cur); cur = w; } else cur = (cur + " " + w).trim(); });
+    if (cur) lines.push(cur);
+    return lines;
+  }
+  function hexRgb(h) { const n = parseInt(h.slice(1), 16); return [(n >> 16 & 255) / 255, (n >> 8 & 255) / 255, (n & 255) / 255].map((x) => x.toFixed(3)).join(" "); }
+  function buildPdf(img) {
+    const PW = 595, PH = 842, M = 48, CW = PW - 2 * M;
+    const pages = []; let ops = [], y = PH - M;
+    const newPage = () => { pages.push(ops); ops = []; y = PH - M; };
+    const need = (h) => { if (y - h < M + 20) newPage(); };
+    const text = (s, x, size, bold, color) => ops.push("BT /" + (bold ? "F2" : "F1") + " " + size + " Tf " + (color || "0.1 0.1 0.1") + " rg " + x.toFixed(1) + " " + y.toFixed(1) + " Td " + pdfStr(s) + " Tj ET");
+    const para = (s, size = 10, color) => wrapText(s, size, CW).forEach((l) => { need(size + 4); text(l, M, size, false, color); y -= size + 4; });
+    const head = (s) => { need(34); y -= 10; text(s, M, 13, true); y -= 6; ops.push("0.78 0.96 0.2 rg " + M + " " + (y - 2) + " 40 2 re f"); y -= 14; };
+    const row = (k, v, bad) => { need(15); text(k, M, 10, false, "0.4 0.4 0.4"); text(v, M + 170, 10, true, bad ? "0.85 0.25 0.15" : null); y -= 15; };
+
+    const t = totals(), probs = checks(t), name = ($("projName").value || "").trim() || "Untitled project";
+    text("ARCHI PUZZLE AI  ·  PROJECT REPORT", M, 9, true, "0.45 0.45 0.45"); y -= 26;
+    text(name, M, 22, true); y -= 18;
+    text(labelOf($("purpose").value) + "  ·  " + new Date().toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" }), M, 11, false, "0.35 0.35 0.35"); y -= 16;
+    if (img) {
+      const ih = Math.min(300, CW * img.h / img.w), iw = ih * img.w / img.h;
+      y -= ih;
+      ops.push("q " + iw.toFixed(1) + " 0 0 " + ih.toFixed(1) + " " + (M + (CW - iw) / 2).toFixed(1) + " " + y.toFixed(1) + " cm /Im1 Do Q");
+      y -= 8;
+    }
+    const brief = $("briefInput").value.trim();
+    if (brief) { head("Brief"); para(brief); }
+    head("Plot and rules");
+    row("Plot", site.w + " × " + site.d + " m  (" + (site.w * site.d).toLocaleString("en-US") + " m²)");
+    row("Height limit", site.limH + " m");
+    row("Maximum coverage", site.limC + " %");
+    head("Building data");
+    row("Floor area", t.floor_area_m2.toLocaleString("en-US") + " m²");
+    row("Footprint", t.footprint_m2.toLocaleString("en-US") + " m²");
+    row("Site coverage", t.site_coverage_pct + " %", t.site_coverage_pct > site.limC);
+    row("Floor area ratio", t.floor_area_ratio.toFixed(2));
+    row("Height", t.height_m + " m", t.height_m > site.limH);
+    row("Floors", String(t.floors));
+    row("Fits about", t.fits_people.toLocaleString("en-US") + " " + t.people_unit);
+    row("Rough building cost", money(t.rough_cost_usd) + "  (early estimate)");
+    y -= 4;
+    if (probs.length) probs.forEach((p) => para("! " + p, 10, "0.85 0.25 0.15")); else para("OK: fits the plot and the planning rules.", 10, "0.3 0.5 0.05");
+    head("Volumes");
+    need(15); ["ID", "Shape", "Size W × D × H, m", "Floors", "Use"].forEach((h, i) => text(h, M + [0, 40, 120, 260, 310][i], 9, true, "0.4 0.4 0.4")); y -= 14;
+    objects.forEach((o) => {
+      need(15);
+      const m = o.mesh, def = SHAPES[o.type];
+      if (o.zone) ops.push(hexRgb(ZONES[o.zone].color) + " rg " + (M + 302) + " " + (y - 1) + " 7 7 re f");
+      [o.id, def.label, Math.round(m.scale.x) + " × " + Math.round(m.scale.z) + " × " + (Math.round(m.scale.y * 2) / 2), def.roof ? "roof" : def.open ? "-" : String(floorsOf(o)), (o.zone ? ZONES[o.zone].label : "—") + (o.name ? " · " + o.name : "")]
+        .forEach((s, i) => text(s.length > 40 ? s.slice(0, 39) + "…" : s, M + [0, 40, 120, 260, 314][i], 9.5, i === 0));
+      y -= 14;
+    });
+    const r = lastReview;
+    if (r && r.scores) {
+      head("AI review");
+      [["balance", "Balance"], ["proportion", "Proportion"], ["rhythm", "Rhythm"]].forEach(([k, n]) => {
+        const s = r.scores[k] || {};
+        need(15); text(n + "  " + Math.max(0, Math.min(10, Math.round(Number(s.score) || 0))) + "/10", M, 10, true); y -= 14;
+        if (s.comment) para(String(s.comment), 9.5, "0.3 0.3 0.3");
+        y -= 3;
+      });
+      const recs = Array.isArray(r.recommendations) ? r.recommendations.slice(0, 6) : [];
+      if (recs.length) { need(18); y -= 4; text("Recommendations", M, 10, true); y -= 14; recs.forEach((x, i) => para((i + 1) + ". " + x, 9.5)); }
+      if (r.summary) { y -= 4; para(String(r.summary), 10); }
+    }
+    newPage();
+
+    // assemble the file
+    const enc = (s) => { const b = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) b[i] = s.charCodeAt(i) & 255; return b; };
+    const parts = [], offs = []; let len = 0;
+    const put = (x) => { const b = typeof x === "string" ? enc(x) : x; parts.push(b); len += b.length; };
+    const obj = (n, body) => { offs[n] = len; put(n + " 0 obj\n"); body(); put("\nendobj\n"); };
+    const np = pages.length, first = 6;     // 1 catalog, 2 pages, 3 F1, 4 F2, 5 image, then page+content pairs
+    put("%PDF-1.4\n%\xE2\xE3\xCF\xD3\n");
+    obj(1, () => put("<< /Type /Catalog /Pages 2 0 R >>"));
+    obj(2, () => put("<< /Type /Pages /Count " + np + " /Kids [" + pages.map((_, i) => (first + i * 2) + " 0 R").join(" ") + "] >>"));
+    obj(3, () => put("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>"));
+    obj(4, () => put("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>"));
+    obj(5, () => {
+      if (img) { put("<< /Type /XObject /Subtype /Image /Width " + img.w + " /Height " + img.h + " /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length " + img.bytes.length + " >>\nstream\n"); put(img.bytes); put("\nendstream"); }
+      else put("<< >>");
+    });
+    pages.forEach((p, i) => {
+      const foot = "BT /F1 8 Tf 0.5 0.5 0.5 rg " + M + " 28 Td " + pdfStr("Archi PUZZLE AI · Shugyla Nauryzbay, Deren Dikmen, Botakoz Bakytzhan, Aksana Zhumabek · Fundamentals of AI, 2026") + " Tj ET\nBT /F1 8 Tf " + (PW - M - 30) + " 28 Td " + pdfStr((i + 1) + " / " + np) + " Tj ET";
+      const content = enc(p.join("\n") + "\n" + foot);
+      obj(first + i * 2, () => put("<< /Type /Page /Parent 2 0 R /MediaBox [0 0 " + PW + " " + PH + "] /Resources << /Font << /F1 3 0 R /F2 4 0 R >>" + (img ? " /XObject << /Im1 5 0 R >>" : "") + " >> /Contents " + (first + i * 2 + 1) + " 0 R >>"));
+      obj(first + i * 2 + 1, () => { put("<< /Length " + content.length + " >>\nstream\n"); put(content); put("\nendstream"); });
+    });
+    const total = first + np * 2, xref = len;
+    let x = "xref\n0 " + total + "\n0000000000 65535 f \n";
+    for (let n = 1; n < total; n++) x += String(offs[n]).padStart(10, "0") + " 00000 n \n";
+    put(x + "trailer\n<< /Size " + total + " /Root 1 0 R >>\nstartxref\n" + xref + "\n%%EOF\n");
+    return new Blob(parts, { type: "application/pdf" });
+  }
+  $("pdfBtn").onclick = () => {
+    if (!objects.length) { setStatus("warn", "Add at least one volume first."); return; }
+    const wasSel = selected; select(null);
+    renderer.render(scene, camera);
+    let img = null;
+    try {
+      const url = renderer.domElement.toDataURL("image/jpeg", 0.88);
+      const bin = atob(url.split(",")[1]); const bytes = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+      img = { bytes, w: renderer.domElement.width, h: renderer.domElement.height };
+    } catch (e) { img = null; }
+    if (wasSel) select(wasSel);
+    saveFile(fileBase() + "-report.pdf", buildPdf(img));
+  };
+
+  // ---------- Floor plans: rooms along corridors, a stair core, real sizes ----------
+  // Room names and a typical room length (module, m) per building type and zone; 0 = one big room.
+  const ROOMS = {
+    "School":               { main: ["Classroom", 8],    public: ["Canteen", 0],      entrance: ["Lobby", 0],        service: ["Storage", 5],     technical: ["Plant room", 0], hall: "Assembly hall", big: "Hall" },
+    "Residential building": { main: ["Apartment", 8],    public: ["Shop", 8],         entrance: ["Lobby", 0],        service: ["Storage", 4],     technical: ["Plant room", 0], hall: "Community hall", big: "Courtyard hall" },
+    "Museum":               { main: ["Gallery", 14],     public: ["Café", 0],         entrance: ["Ticket hall", 0],  service: ["Workshop", 8],    technical: ["Plant room", 0], hall: "Exhibition hall", big: "Gallery hall" },
+    "Office building":      { main: ["Office", 6],       public: ["Meeting room", 6], entrance: ["Lobby", 0],        service: ["Archive", 5],     technical: ["Plant room", 0], hall: "Conference hall", big: "Open office" },
+    "Library":              { main: ["Reading room", 10], public: ["Lecture hall", 0], entrance: ["Lending desk", 0], service: ["Book stacks", 0], technical: ["Plant room", 0], hall: "Reading hall", big: "Open stacks" },
+    "Sports complex":       { main: ["Sports hall", 0],  public: ["Café", 0],         entrance: ["Reception", 0],    service: ["Changing room", 6], technical: ["Plant room", 0], hall: "Sports hall", big: "Hall" },
+  };
+  function footRects(o) {
+    const m = o.mesh, W = m.scale.x, D = m.scale.z;
+    const R = (x0, x1, z0, z1) => ({ x0: x0 * W, x1: x1 * W, z0: z0 * D, z1: z1 * D });
+    if (o.type === "lwing") return [R(-.5, .5, -.5, -.1), R(-.5, -.1, -.1, .5)];
+    if (o.type === "ucourt") return [R(-.5, .5, -.5, -.15), R(-.5, -.2, -.15, .5), R(.2, .5, -.15, .5)];
+    return [R(-.5, .5, -.5, .5)];
+  }
+  function autoPlan(o, floor) {
+    const def = SHAPES[o.type], R = ROOMS[$("purpose").value] || ROOMS.School;
+    const zone = o.zone || "main", rooms = [];
+    const add = (name, kind, x0, x1, z0, z1, door) => rooms.push({ name, kind, x0, x1, z0, z1, door });
+    const rects = footRects(o);
+    if (o.type === "cylinder") { const r = rects[0]; add(zone === "main" ? R.hall : (R[zone] || R.main)[0], "big", r.x0, r.x1, r.z0, r.z1); return rooms; }
+    if (def.core) { const r = rects[0], mz = (r.z0 + r.z1) / 2; add("Stairs", "core", r.x0, r.x1, r.z0, mz); add("Lifts", "core", r.x0, r.x1, mz, r.z1); return rooms; }
+    if (def.glass) { const r = rects[0]; add("Atrium", "corridor", r.x0, r.x1, r.z0, r.z1); return rooms; }
+    if (o.type === "link") { const r = rects[0]; add("Corridor", "corridor", r.x0, r.x1, r.z0, r.z1); return rooms; }
+    if (def.single) { const r = rects[0]; add(zone === "main" ? R.hall : (R[zone] || R.main)[0], "big", r.x0, r.x1, r.z0, r.z1); return rooms; }
+    let [name, mod] = R[zone] || R.main;
+    const isEntrance = floor === 0 && zone === "entrance";
+    rects.forEach((r, ri) => {
+      const alongX = r.x1 - r.x0 >= r.z1 - r.z0;
+      const L0 = alongX ? r.x0 : r.z0, L1 = alongX ? r.x1 : r.z1, S0 = alongX ? r.z0 : r.x0, S1 = alongX ? r.z1 : r.x1;
+      const S = S1 - S0;
+      // put a rectangle given in (long, short) coordinates
+      const put = (nm, kind, l0, l1, s0, s1, door) => alongX ? add(nm, kind, l0, l1, s0, s1, door) : add(nm, kind, s0, s1, l0, l1, door && { z0: "x0", z1: "x1" }[door]);
+      let start = L0;
+      if (ri === 0 && L1 - L0 >= 16) {          // stairs, lift and toilets at one end of the first wing
+        const ms = S0 + S / 2;
+        put("Stairs", "core", L0, L0 + 6, S0, ms); put("WC · lift", "core", L0, L0 + 6, ms, S1);
+        start = L0 + 6;
+      }
+      const row = (s0, s1, door, nm, md) => {
+        const len = L1 - start;
+        if (len < 1) return;
+        const n = md ? Math.max(1, Math.round(len / md)) : 1, w = len / n;
+        for (let i = 0; i < n; i++) put(isEntrance && i === 0 ? "Lobby" : nm, "room", start + i * w, start + (i + 1) * w, s0, s1, door);
+      };
+      if (S < 7) put(name, "room", start, L1, S0, S1);
+      else if (S < 13) { put("Corridor", "corridor", start, L1, S0, S0 + 2); row(S0 + 2, S1, "z0", name, mod); }
+      else if (S <= 26) { const c0 = S0 + (S - 2.4) / 2; row(S0, c0, "z1", name, mod); put("Corridor", "corridor", start, L1, c0, c0 + 2.4); row(c0 + 2.4, S1, "z0", name, mod); }
+      else { row(S0, S0 + 8, "z1", name, mod); put("Corridor", "corridor", start, L1, S0 + 8, S0 + 10.4); put(R.big, "big", start, L1, S0 + 10.4, S1 - 10.4); put("Corridor", "corridor", start, L1, S1 - 10.4, S1 - 8); row(S1 - 8, S1, "z0", name, mod); }
+    });
+    return rooms;
+  }
+
+  let planObj = null, planRooms = [];
+  function planSvg(o, rooms) {
+    const rects = footRects(o), pad = 4;
+    const xs = rects.flatMap((r) => [r.x0, r.x1]), zs = rects.flatMap((r) => [r.z0, r.z1]);
+    const X0 = Math.min(...xs) - pad, X1 = Math.max(...xs) + pad, Z0 = Math.min(...zs) - pad - 3, Z1 = Math.max(...zs) + pad + 3;
+    const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+    const fill = { room: "#FFFFFF", corridor: "#E4E2D9", core: "#CFE3EA", big: "#F7F6F0" };
+    let s = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${X0} ${Z0} ${X1 - X0} ${Z1 - Z0}" font-family="DM Sans, Segoe UI, sans-serif">`;
+    s += `<rect x="${X0}" y="${Z0}" width="${X1 - X0}" height="${Z1 - Z0}" fill="#F3F2EC"/>`;
+    if (o.type === "cylinder") { const r = rects[0]; s += `<ellipse cx="0" cy="0" rx="${(r.x1 - r.x0) / 2}" ry="${(r.z1 - r.z0) / 2}" fill="#F7F6F0" stroke="#1d1f1c" stroke-width="0.5"/>`; }
+    rooms.forEach((r) => {
+      if (o.type !== "cylinder") s += `<rect x="${r.x0}" y="${r.z0}" width="${r.x1 - r.x0}" height="${r.z1 - r.z0}" fill="${fill[r.kind] || "#fff"}" stroke="#1d1f1c" stroke-width="0.22"/>`;
+      if (r.door) {
+        const cx = (r.x0 + r.x1) / 2, cz = (r.z0 + r.z1) / 2;
+        if (r.door === "z0" || r.door === "z1") s += `<rect x="${cx - 0.5}" y="${(r.door === "z0" ? r.z0 : r.z1) - 0.18}" width="1" height="0.36" fill="#E4E2D9"/>`;
+        else s += `<rect x="${(r.door === "x0" ? r.x0 : r.x1) - 0.18}" y="${cz - 0.5}" width="0.36" height="1" fill="#E4E2D9"/>`;
+      }
+    });
+    rooms.forEach((r) => {
+      const w = r.x1 - r.x0, h = r.z1 - r.z0, a = Math.round(w * h);
+      if (r.kind === "corridor" && Math.min(w, h) < 3) return;
+      const fs = Math.max(0.4, Math.min(1.2, (w - 0.6) / (String(r.name).length * 0.56), h / 3));
+      const cx = (r.x0 + r.x1) / 2, cz = (r.z0 + r.z1) / 2;
+      s += `<text x="${cx}" y="${cz - fs * 0.15}" font-size="${fs}" text-anchor="middle" fill="#1d1f1c" font-weight="600">${esc(r.name)}</text>`;
+      s += `<text x="${cx}" y="${cz + fs * 1.05}" font-size="${fs * 0.8}" text-anchor="middle" fill="#6b6e68">${a} m²</text>`;
+    });
+    rects.forEach((r) => { if (o.type !== "cylinder") s += `<rect x="${r.x0}" y="${r.z0}" width="${r.x1 - r.x0}" height="${r.z1 - r.z0}" fill="none" stroke="#1d1f1c" stroke-width="0.5"/>`; });
+    // overall size, a 10 m scale bar and north
+    const bx0 = Math.min(...xs), bx1 = Math.max(...xs), bz0 = Math.min(...zs), bz1 = Math.max(...zs);
+    s += `<text x="${(bx0 + bx1) / 2}" y="${bz0 - 1.4}" font-size="1.1" text-anchor="middle" fill="#6b6e68">${Math.round(bx1 - bx0)} m</text>`;
+    s += `<text x="${bx1 + 1.2}" y="${(bz0 + bz1) / 2}" font-size="1.1" fill="#6b6e68" transform="rotate(90 ${bx1 + 1.2} ${(bz0 + bz1) / 2})" text-anchor="middle">${Math.round(bz1 - bz0)} m</text>`;
+    s += `<rect x="${X0 + 1.5}" y="${Z1 - 2.2}" width="10" height="0.4" fill="#1d1f1c"/><text x="${X0 + 6.5}" y="${Z1 - 2.6}" font-size="0.9" text-anchor="middle" fill="#1d1f1c">10 m</text>`;
+    const deg = -THREE.MathUtils.radToDeg(o.mesh.rotation.y), nx = X1 - 2.5, nz = Z0 + 3;
+    s += `<g transform="rotate(${deg} ${nx} ${nz})"><path d="M${nx} ${nz - 1.6} L${nx + 0.8} ${nz + 0.9} L${nx} ${nz + 0.4} L${nx - 0.8} ${nz + 0.9} Z" fill="#1d1f1c"/><text x="${nx}" y="${nz - 2}" font-size="0.9" text-anchor="middle" fill="#1d1f1c">N</text></g>`;
+    return s + "</svg>";
+  }
+  function showPlan() {
+    const o = planObj; if (!o) return;
+    const f = Number($("planFloor").value) || 0;
+    planRooms = (o.plans && o.plans[f]) || autoPlan(o, f);
+    $("planBox").innerHTML = planSvg(o, planRooms);
+    const ul = $("planRooms"); ul.textContent = "";
+    const sum = {};
+    planRooms.forEach((r) => { if (r.kind === "corridor") return; const k = r.name; sum[k] = sum[k] || { n: 0, a: 0 }; sum[k].n++; sum[k].a += (r.x1 - r.x0) * (r.z1 - r.z0); });
+    Object.entries(sum).forEach(([k, v]) => { const li = document.createElement("li"); li.textContent = (v.n > 1 ? v.n + " × " : "") + k + " · " + Math.round(v.a) + " m²"; ul.append(li); });
+    $("planSource").textContent = o.plans && o.plans[f] ? "Layout by the AI." : "Standard layout: rooms along a corridor, stairs and toilets at one end.";
+  }
+  function openPlan(o) {
+    if (o && SHAPES[o.type].roof) {          // a roof: show the plan of the volume under it
+      const b = planBox(o);
+      o = objects.find((p) => { if (!solid(p)) return false; const c = planBox(p); return Math.abs(c.y1 - b.y0) < 0.5 && Math.min(b.x1, c.x1) - Math.max(b.x0, c.x0) > 1 && Math.min(b.z1, c.z1) - Math.max(b.z0, c.z0) > 1; }) || o;
+    }
+    if (!o || !solid(o) || !SHAPES[o.type].foot) { setStatus("warn", "Select a building volume (not a roof or canopy) to see its plan."); return; }
+    planObj = o;
+    const sel = $("planFloor"); sel.textContent = "";
+    const base = Math.round((o.mesh.position.y - o.mesh.scale.y / 2) / FLOOR);
+    for (let i = 0; i < floorsOf(o); i++) { const op = document.createElement("option"); op.value = i; op.textContent = (base + i === 0 ? "Ground floor" : "Floor " + (base + i + 1)); sel.append(op); }
+    $("planTitle").textContent = "Floor plan · " + o.id + (o.name ? " " + o.name : "") + " · " + Math.round(o.mesh.scale.x) + " × " + Math.round(o.mesh.scale.z) + " m";
+    statusInto($("planStatus"), null);
+    $("planModal").hidden = false;
+    showPlan();
+    $("planClose").focus();
+  }
+  $("planBtn").onclick = () => openPlan(selected);
+  $("planFloor").addEventListener("change", showPlan);
+  $("planClose").onclick = () => { $("planModal").hidden = true; };
+  $("planModal").addEventListener("click", (e) => { if (e.target === $("planModal")) $("planModal").hidden = true; });
+  window.addEventListener("keydown", (e) => { if (e.key === "Escape" && !$("planModal").hidden) $("planModal").hidden = true; }, true);
+  renderer.domElement.addEventListener("dblclick", () => { if (selected) openPlan(selected); });
+  $("planSvgBtn").onclick = () => { if (planObj) saveFile(fileBase() + "-" + planObj.id + "-floor-" + ((Number($("planFloor").value) || 0) + 1) + ".svg", new Blob([planSvg(planObj, planRooms)], { type: "image/svg+xml" })); };
+  $("planAI").onclick = async () => {
+    const o = planObj; if (!o || !aiAvailable()) return;
+    const f = Number($("planFloor").value) || 0, btn = $("planAI");
+    if (btn.disabled) return;
+    btn.disabled = true;
+    statusInto($("planStatus"), "info", "The AI is laying out the rooms… 10–40 seconds.", true);
+    const rects = footRects(o).map((r) => ({ x0: Math.round(r.x0 * 10) / 10, x1: Math.round(r.x1 * 10) / 10, z0: Math.round(r.z0 * 10) / 10, z1: Math.round(r.z1 * 10) / 10 }));
+    const prompt = `You are an architect. Lay out the rooms of one floor of a building volume in Archi PUZZLE AI.
+Building type: ${$("purpose").value}. Volume ${o.id}${o.name ? " (" + o.name + ")" : ""}, use: ${o.zone ? ZONES[o.zone].label : "main spaces"}. Floor: ${$("planFloor").selectedOptions[0].textContent} of ${floorsOf(o)}.
+The floor area is the union of these rectangles, in meters, local coordinates with (0,0) at the centre, x to the right, z down on the plan (z negative is north): ${JSON.stringify(rects)}.
+${o.type === "cylinder" ? "The volume is round: keep rooms inside the circle that fits these bounds." : ""}
+Rules: rooms are axis-aligned rectangles that do not overlap and stay inside the rectangles. Include corridors (at least 1.8 m wide) so every room can be reached, a stair and lift core, and toilets. Rooms that need daylight touch the outside walls. Use realistic sizes for this building type (for example a classroom about 55–65 m², an office for 1–2 people about 12–18 m²). Name every room in English, 1–3 words.
+Reply with only JSON: {"reply":"one sentence about the layout","rooms":[{"name":"Classroom","kind":"room","x0":-18,"x1":-10,"z0":-7,"z1":-1.2}]}  kind is one of room, corridor, core, big.`;
+    try {
+      const res = await askAI(prompt, undefined);
+      const bx0 = Math.min(...rects.map((r) => r.x0)), bx1 = Math.max(...rects.map((r) => r.x1)), bz0 = Math.min(...rects.map((r) => r.z0)), bz1 = Math.max(...rects.map((r) => r.z1));
+      const c = (v, lo, hi) => Math.min(hi, Math.max(lo, Number(v)));
+      const rooms = (Array.isArray(res && res.rooms) ? res.rooms : []).slice(0, 80).map((r) => ({
+        name: String(r.name || "Room").slice(0, 28), kind: ["room", "corridor", "core", "big"].includes(r.kind) ? r.kind : "room",
+        x0: c(Math.min(r.x0, r.x1), bx0, bx1), x1: c(Math.max(r.x0, r.x1), bx0, bx1), z0: c(Math.min(r.z0, r.z1), bz0, bz1), z1: c(Math.max(r.z0, r.z1), bz0, bz1),
+      })).filter((r) => isFinite(r.x0 + r.x1 + r.z0 + r.z1) && r.x1 - r.x0 > 0.8 && r.z1 - r.z0 > 0.8);
+      if (!rooms.length) throw { code: "invalid_json" };
+      o.plans = o.plans || {}; o.plans[f] = rooms;
+      showPlan(); changed(false);
+      statusInto($("planStatus"), "info", String((res && res.reply) || "Done.") + " The standard layout comes back if you change the volume's size.");
+    } catch (e) {
+      if (!(e && e.code)) console.error("plan AI", e);
+      statusInto($("planStatus"), "err", ERR[e && e.code] || "Couldn't reach the AI. Try again.");
+    } finally { btn.disabled = false; }
+  };
+
   // ================= Welcome =================
   const typeGroups = [$("typesIntro"), $("typesEnd")];
   const EXAMPLE_NOTES = {
@@ -1622,6 +2529,7 @@ The request may be a recommendation from an earlier review: carry out every part
     $("purpose").value = v;
     ["tpExampleIntro", "tpExampleEnd"].forEach((id) => { $(id).textContent = (EXAMPLE_NOTES[v] || "") + " You can change everything."; });
     typeGroups.forEach((g) => g.querySelectorAll("button").forEach((b) => b.setAttribute("aria-pressed", b.dataset.v === v)));
+    renderBriefChips(); updateStats();
   }
   typeGroups.forEach((g) => {
     [...$("purpose").options].forEach((opt) => {
@@ -1701,20 +2609,21 @@ The request may be a recommendation from an earlier review: carry out every part
   }
   function enterBuilder() {
     renderLegend(); showReport(null); analyzed = false;
-    if (aiAvailable()) { setStatus(null); setCmdStatus(null); }
+    if (aiAvailable()) { setStatus(null); setCmdStatus(null); setGenStatus(null); }
     $("cmdLog").textContent = "";
     past.length = 0; future.length = 0; syncUndo();
     document.body.classList.remove("is-intro");
-    camTween = null; camera.position.set(52, 44, 62); orbit.target.set(0, 4, 0); markView("axo");
+    camTween = null; camera.position.set(52, 44, 62).multiplyScalar(siteK); orbit.target.set(0, 4, 0); markView("axo");
     resize();
     window.scrollTo(0, 0);
   }
   function startApp(mode) {
     current = { id: null, name: "Untitled project", saved: false };
     $("projName").value = current.name;
+    Object.assign(site, { w: 60, d: 60, limH: 50, limC: 60 }); buildSite(); siteInputs();
+    $("briefInput").value = ""; lastReview = null;
     if (mode === "blank") { clearAll(); pristineExample = false; } else loadExample();
-    objects.forEach((o) => { o.zone = null; setColor(o); });
-    setSaveState("unsaved");
+   setSaveState("unsaved");
     enterBuilder();
   }
   function openProject(p) {
