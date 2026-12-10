@@ -877,20 +877,46 @@ const GEMINI_MODELS = ["gemini-flash-latest", "gemini-flash-lite-latest", "gemin
     sp.scale.set(32, 4, 1); sp.renderOrder = 9;
     return sp;
   }
+  const nbWallMat = new THREE.MeshStandardMaterial({ color: "#cdc8bc", roughness: 0.85 });
+  const lawnMat = new THREE.MeshStandardMaterial({ color: "#2b3527", roughness: 1 });
+  const surroundMat = new THREE.MeshStandardMaterial({ color: "#191b19", roughness: 1 });
+  const nbLineMat = new THREE.LineDashedMaterial({ color: 0x8e918a, dashSize: 1.2, gapSize: 0.8, transparent: true, opacity: 0.8 });
   function buildNeighbour() {
     const W = site.w, D = site.d, nw = Math.round(Math.min(W * 0.8, 60)), z = -D / 2 - NB_GAP - NB_D / 2;
-    // its own plot: a pale pavement around the block
-    const pad = new THREE.Mesh(new THREE.PlaneGeometry(nw + 8, NB_D + 8), walkMat);
-    pad.rotation.x = -Math.PI / 2; pad.position.set(0, 0.004, z); pad.receiveShadow = true; ctxGroup.add(pad);
-    const long = facadeTex(nw), short = facadeTex(NB_D);
-    const nb = new THREE.Mesh(new THREE.BoxGeometry(nw, NB_H, NB_D), [short, short, nbRoofMat, nbRoofMat, long, long]);
-    nb.position.set(0, NB_H / 2, z); nb.castShadow = nb.receiveShadow = true; ctxGroup.add(nb);
+    // its own plot: a lawn with a path, a dashed boundary and a few trees
+    const pw = nw + 16, pd = NB_D + 2 * NB_GAP - 1, pz = -D / 2 - 1 - pd / 2;
+    const lawn = new THREE.Mesh(new THREE.PlaneGeometry(pw, pd), lawnMat);
+    lawn.rotation.x = -Math.PI / 2; lawn.position.set(0, 0.006, pz); lawn.receiveShadow = true; ctxGroup.add(lawn);
+    const walk = new THREE.Mesh(new THREE.PlaneGeometry(nw + 3, NB_D + 3), walkMat);
+    walk.rotation.x = -Math.PI / 2; walk.position.set(0, 0.008, z); walk.receiveShadow = true; ctxGroup.add(walk);
+    const x0 = -pw / 2, x1 = pw / 2, z0 = pz - pd / 2, z1 = pz + pd / 2;
+    const bg = new THREE.BufferGeometry().setFromPoints([[x0, z0], [x1, z0], [x1, z1], [x0, z1], [x0, z0]].map(([x, zz]) => new THREE.Vector3(x, 0.05, zz)));
+    const bl = new THREE.Line(bg, nbLineMat); bl.computeLineDistances(); ctxGroup.add(bl);
+    [[-pw / 2 + 3, z0 + 3], [pw / 2 - 3, z0 + 3], [-pw / 2 + 3, z1 - 3], [pw / 2 - 3, z1 - 3]].forEach(([tx, tz]) => {
+      const t = new THREE.Mesh(trunkGeo, trunkMat); t.scale.set(1, 3, 1); t.position.set(tx, 0, tz); t.castShadow = true;
+      const c = new THREE.Mesh(crownGeo, crownMat); c.scale.set(2.2, 2.4, 2.2); c.position.set(tx, 4.5, tz); c.castShadow = true;
+      ctxGroup.add(t, c);
+    });
+    // the block itself, drawn like your own volumes: walls, floor lines and windows on every floor
+    const nb = new THREE.Mesh(makeGeometry("box"), nbWallMat);
+    nb.scale.set(nw, NB_H, NB_D); nb.position.set(0, NB_H / 2, z); nb.castShadow = nb.receiveShadow = true;
     nb.add(new THREE.LineSegments(new THREE.EdgesGeometry(nb.geometry), lineMat));
+    buildFloors({ type: "box", mesh: nb, zone: null, floors: null });
+    ctxGroup.add(nb);
+    // roof: a parapet edge and a small stair exit
+    const par = new THREE.Mesh(new THREE.BoxGeometry(nw + 0.3, 0.6, NB_D + 0.3), nbRoofMat);
+    par.position.set(0, NB_H + 0.3, z); par.castShadow = true; ctxGroup.add(par);
+    const ex = new THREE.Mesh(new THREE.BoxGeometry(4, 2.8, 4), nbWallMat);
+    ex.position.set(nw / 2 - 6, NB_H + 1.4, z); ex.castShadow = true;
+    ex.add(new THREE.LineSegments(new THREE.EdgesGeometry(ex.geometry), lineMat)); ctxGroup.add(ex);
     const lb = nbLabel(NB_LABEL[window.APZ_LANG] || NB_LABEL.en);
-    lb.position.set(0, NB_H + 4, z); ctxGroup.add(lb);
-  }
-  function buildContext() {
+    lb.position.set(0, NB_H + 6, z); ctxGroup.add(lb);
+  }  function buildContext() {
     ctxGroup.children.slice().forEach((c) => { ctxGroup.remove(c); c.traverse((x) => { if (x.geometry && !SHARED_GEOS.includes(x.geometry)) x.geometry.dispose(); }); });
+    if (showNeighbour || showContext) {
+      const sg = new THREE.Mesh(new THREE.PlaneGeometry(site.w + 160, site.d + 160), surroundMat);
+      sg.rotation.x = -Math.PI / 2; sg.position.y = -0.03; sg.receiveShadow = true; ctxGroup.add(sg);
+    }
     if (showNeighbour) buildNeighbour();
     if (!showContext) return;
     const W = site.w, D = site.d, L = W + 120;
