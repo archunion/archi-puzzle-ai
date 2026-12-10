@@ -181,6 +181,15 @@ label.f { display: flex; flex-direction: column; gap: 3px; font-size: 12px; colo
 .panel-title { margin: 0; font-size: 15px; font-weight: 600; color: var(--ink); }
 .panel-help { margin: -4px 0 0; font-size: 12.5px; color: var(--muted); }
 .chips { display: flex; flex-wrap: wrap; gap: 5px; }
+.dims .wide { grid-column: 1 / -1; }
+.f.chk { flex-direction: row; align-items: center; gap: 8px; align-self: end; padding-bottom: 6px; }
+.f.chk input { width: 18px; height: 18px; accent-color: var(--lime); }
+.shadowinfo { margin: 8px 0 0; font-size: 12.5px; color: var(--muted); }
+.shadowinfo.warnt { color: var(--warn); }
+.stage-tools { flex-wrap: wrap; justify-content: flex-end; max-width: calc(100% - 20px); }
+.langsw { display: inline-flex; border: 1px solid var(--line); border-radius: 999px; overflow: hidden; flex: none; }
+.langsw button { border: 0; border-radius: 0; background: transparent; color: var(--muted); font-size: 12px; padding: 4px 9px; min-height: 0; }
+.langsw button[aria-pressed="true"] { background: var(--lime); color: #0E0F0E; }
 .chips button { font-size: 12px; padding: 4px 9px; border-radius: 999px; color: #C9CAC3; }
 .cmdlog { display: flex; flex-direction: column; gap: 8px; font-size: 13px; }
 .cmdlog .you { color: var(--muted); }
@@ -258,7 +267,7 @@ img { max-width: 100%; }
 <body>
 
 <div class="intro" id="intro">
-  <div class="intro-top"><b>Archi Puzzle AI</b><span>ArchUnion, АЖиОЗ 25-34</span></div>
+  <div class="intro-top"><b>Archi Puzzle AI</b><span>ArchUnion, АЖиОЗ 25-34</span><span class="langsw" role="group" aria-label="Language"><button data-lang="en" aria-pressed="true">EN</button><button data-lang="ru" aria-pressed="false">RU</button><button data-lang="kz" aria-pressed="false">KZ</button></span></div>
   <div class="case" id="heroStage">
     <div class="over">
       <div>
@@ -289,7 +298,7 @@ img { max-width: 100%; }
 
   <section class="chapter" id="whySection" aria-label="Why we made it">
     <h2 class="sec-title">Why we made it</h2>
-    <p class="statement" id="why">Massing models take days to build, and it can be weeks before anyone tells you whether the composition works. We wanted a <em>quicker first opinion</em>, so we built one.</p>
+    <p class="statement" id="why" data-noi18n>Massing models take days to build, and it can be weeks before anyone tells you whether the composition works. We wanted a <em>quicker first opinion</em>, so we built one.</p>
   </section>
 
   <section class="chapter" aria-label="How it works">
@@ -335,7 +344,7 @@ img { max-width: 100%; }
   </section>
 
   <section class="final" aria-label="Start">
-    <h2 class="reveal">Try it on<br><em>your</em> building.</h2>
+    <h2 class="reveal" id="finalTitle">Try it on<br><em>your</em> building.</h2>
     <div class="typepick">
       <span class="tp-label" id="tpLabelEnd">Building type</span>
       <div class="types" id="typesEnd" role="group" aria-labelledby="tpLabelEnd"></div>
@@ -366,6 +375,7 @@ img { max-width: 100%; }
   <input id="projName" class="projname" aria-label="Project name" value="Untitled project" maxlength="60">
   <button class="go" id="saveProjBtn">Save project</button>
   <span class="savestate warn" id="saveState">Not saved yet</span>
+  <span class="langsw" role="group" aria-label="Language"><button data-lang="en" aria-pressed="true">EN</button><button data-lang="ru" aria-pressed="false">RU</button><button data-lang="kz" aria-pressed="false">KZ</button></span>
   <button class="link" id="homeBtn">← back to start</button>
 </header>
 
@@ -380,11 +390,22 @@ img { max-width: 100%; }
         <label class="f">Max coverage, %<input type="number" id="limC" min="5" max="100" step="1" value="60"></label>
       </div>
       <p class="hint">Coverage is the part of the plot covered by the building. Your city's planning rules set both limits.</p>
+      <div class="dims">
+        <label class="f wide">City<select id="city"></select></label>
+        <label class="f wide">Day<input type="date" id="sunDate"></label>
+      </div>
+      <div class="chips" id="dayChips">
+        <button type="button" class="chip" data-day="12-21">Winter · 21 Dec</button>
+        <button type="button" class="chip" data-day="03-21">Spring · 21 Mar</button>
+        <button type="button" class="chip" data-day="06-21">Summer · 21 Jun</button>
+      </div>
+      <p class="hint">The sun follows its real path for this city and day. Move the Sun slider under the model to change the hour. The grey block north of the plot is the neighbour: see if your building shades it.</p>
     </div>
 
     <div class="group">
       <h2>Building data</h2>
       <dl class="stats" id="stats"></dl>
+      <p class="shadowinfo" id="shadowInfo" hidden></p>
       <ul class="checks" id="checks"></ul>
     </div>
 
@@ -414,6 +435,12 @@ img { max-width: 100%; }
             <label class="f">Turn, °<input type="number" id="rot" min="-180" max="180" step="15"></label>
           </div>
           <p class="hint">Drag a volume to move it. Arrow keys move it 1 m (Shift: 5 m).</p>
+          <div class="dims">
+            <label class="f">Facade<select id="matSel"></select></label>
+            <label class="f chk">Green roof<input type="checkbox" id="greenChk"></label>
+          </div>
+          <button class="outline" id="matAllBtn">Use this facade on all volumes</button>
+          <p class="hint">Facade and green roof change the look and the rough cost.</p>
           <div class="row">
             <button id="dupBtn">Copy</button>
             <button id="delBtn">Delete</button>
@@ -762,7 +789,8 @@ const GEMINI_MODELS = ["gemini-flash-latest", "gemini-flash-lite-latest", "gemin
   Object.assign(sun.shadow.camera, { left: -60, right: 60, top: 60, bottom: -60, near: 1, far: 200 });
   scene.add(sun);
   // ---------- Plot (site) and planning rules ----------
-  const site = { w: 60, d: 60, limH: 50, limC: 60 };
+  const today = new Date();
+  const site = { w: 60, d: 60, limH: 50, limC: 60, city: "astana", date: today.getFullYear() + "-" + String(today.getMonth() + 1).padStart(2, "0") + "-" + String(today.getDate()).padStart(2, "0") };
   let siteK = 1;                                  // scale for camera and sun, 1 = a 60 m plot
   const outside = new THREE.Mesh(new THREE.PlaneGeometry(2000, 2000), new THREE.MeshStandardMaterial({ color: "#121412", roughness: 1 }));
   outside.rotation.x = -Math.PI / 2; outside.position.y = -0.03; outside.receiveShadow = true;
@@ -811,8 +839,9 @@ const GEMINI_MODELS = ["gemini-flash-latest", "gemini-flash-lite-latest", "gemin
   const roadMat = new THREE.MeshStandardMaterial({ color: "#232523", roughness: 1 });
   const walkMat = new THREE.MeshStandardMaterial({ color: "#30332f", roughness: 1 });
   const dashMat = new THREE.MeshBasicMaterial({ color: "#8e918a" });
+  const neighbourMat = new THREE.MeshStandardMaterial({ color: "#8a8c86", roughness: 0.9 });
   function buildContext() {
-    ctxGroup.children.slice().forEach((c) => { ctxGroup.remove(c); if (c.geometry && !SHARED_GEOS.includes(c.geometry)) c.geometry.dispose(); });
+    ctxGroup.children.slice().forEach((c) => { ctxGroup.remove(c); c.traverse((x) => { if (x.geometry && !SHARED_GEOS.includes(x.geometry)) x.geometry.dispose(); }); });
     if (!showContext) return;
     const W = site.w, D = site.d, L = W + 120;
     const strip = (depth, z, mat) => { const p = new THREE.Mesh(new THREE.PlaneGeometry(L, depth), mat); p.rotation.x = -Math.PI / 2; p.position.set(0, 0.005, z); p.receiveShadow = true; ctxGroup.add(p); };
@@ -829,6 +858,10 @@ const GEMINI_MODELS = ["gemini-flash-latest", "gemini-flash-lite-latest", "gemin
     // the plot itself stays empty: the student places trees with the Tree buttons. Only the street has a row of trees.
     for (let x = -L / 2 + 6; x < L / 2; x += 10) if (free(x, D / 2 + 2.4, 3)) trees.push([x, D / 2 + 2.4, 2.2, 3]);
     trees.splice(110);
+    // the neighbour: an existing 3-floor block north of the plot, so you can see whether your building shades it
+    const nb = new THREE.Mesh(new THREE.BoxGeometry(Math.min(W * 0.8, 60), 10.5, 14), neighbourMat);
+    nb.position.set(0, 5.25, -D / 2 - 8 - 7); nb.castShadow = nb.receiveShadow = true; ctxGroup.add(nb);
+    nb.add(new THREE.LineSegments(new THREE.EdgesGeometry(nb.geometry), lineMat));
     const n = Math.max(1, trees.length);
     const tr = new THREE.InstancedMesh(trunkGeo, trunkMat, n), cr = new THREE.InstancedMesh(crownGeo, crownMat, n);
     const q = new THREE.Quaternion(), sv = new THREE.Vector3(), pv = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0);
@@ -854,17 +887,40 @@ const GEMINI_MODELS = ["gemini-flash-latest", "gemini-flash-lite-latest", "gemin
 
   // ---------- Sun (time of day) ----------
   const sunWarm = new THREE.Color(0xffb36b), sunWhite = new THREE.Color(0xffffff);
+  // Real sun path: latitude of the city + day of the year. Hours are solar time (12:00 = sun in the south).
+  const CITIES = {
+    astana: ["Astana", 51.17], almaty: ["Almaty", 43.24], shymkent: ["Shymkent", 42.32], karaganda: ["Karaganda", 49.81],
+    aktobe: ["Aktobe", 50.28], atyrau: ["Atyrau", 47.11], moscow: ["Moscow", 55.76], istanbul: ["Istanbul", 41.01],
+    ankara: ["Ankara", 39.93], berlin: ["Berlin", 52.52], london: ["London", 51.51], dubai: ["Dubai", 25.2],
+  };
+  const D2R = Math.PI / 180;
+  function dayOfYear() { const [, mo, d] = site.date.split("-").map(Number); return Math.round((Date.UTC(2026, mo - 1, d) - Date.UTC(2026, 0, 1)) / 864e5) + 1; }
+  function declination() { return 23.44 * Math.sin(2 * Math.PI * (284 + dayOfYear()) / 365); }
+  function sunAngles(hour) {
+    const lat = CITIES[site.city][1] * D2R, dec = declination() * D2R, H = 15 * (hour - 12) * D2R;
+    const alt = Math.asin(Math.sin(lat) * Math.sin(dec) + Math.cos(lat) * Math.cos(dec) * Math.cos(H));
+    const az = Math.atan2(Math.sin(H), Math.cos(H) * Math.sin(lat) - Math.tan(dec) * Math.cos(lat));   // from south, + to the west
+    return { alt, az };
+  }
   function setSun(hour) {
-    const a = (hour - 6) / 12 * Math.PI;
-    const up = Math.max(0.06, Math.sin(Math.min(Math.max(a, 0), Math.PI)));
-    sun.position.set(Math.cos(a) * 80 * siteK, (8 + up * 80) * siteK, (Math.sin(Math.max(a, 0)) * 45 + 10) * siteK);
-    sun.intensity = 0.25 + 0.7 * up;
-    sun.color.copy(sunWarm).lerp(sunWhite, Math.min(1, up * 1.6));
+    const { alt, az } = sunAngles(hour);
+    const up = Math.sin(alt), lit = Math.max(0.03, up), R = 110 * siteK;
+    const ca = Math.cos(Math.max(alt, 0.03));
+    sun.position.set(-Math.sin(az) * ca * R, lit * R, Math.cos(az) * ca * R);   // +x is east, +z is south
+    sun.intensity = up <= 0 ? 0.08 : 0.25 + 0.7 * Math.min(1, up * 1.4);
+    sun.color.copy(sunWarm).lerp(sunWhite, Math.min(1, Math.max(0, up) * 2.2));
     const hh = Math.floor(hour), mm = Math.round((hour - hh) * 60);
-    $("sunOut").textContent = String(hh).padStart(2, "0") + ":" + String(mm).padStart(2, "0");
+    $("sunOut").textContent = String(hh).padStart(2, "0") + ":" + String(mm).padStart(2, "0") + (up <= 0 ? " · night" : " · " + Math.round(alt / D2R) + "°");
   }
   $("sunRange").addEventListener("input", (e) => setSun(Number(e.target.value)));
+  Object.keys(CITIES).forEach((k) => { const op = document.createElement("option"); op.value = k; op.textContent = CITIES[k][0] + " · " + CITIES[k][1].toFixed(0) + "° N"; $("city").append(op); });
+  function sunInputs() { $("city").value = site.city; $("sunDate").value = site.date; }
+  function sunChanged() { setSun(Number($("sunRange").value)); updateStats(); changed(false); }
+  $("city").addEventListener("change", () => { if (CITIES[$("city").value]) { site.city = $("city").value; sunChanged(); } });
+  $("sunDate").addEventListener("change", () => { const v = $("sunDate").value; if (/^\d{4}-\d{2}-\d{2}$/.test(v)) { site.date = v; sunChanged(); } });
+  document.querySelectorAll("#dayChips [data-day]").forEach((b) => { b.onclick = () => { site.date = site.date.slice(0, 4) + "-" + b.dataset.day; sunInputs(); $("sunRange").value = 12; sunChanged(); }; });
   buildSite();
+  sunInputs();
   setSun(14);
 
   // ---------- Camera views ----------
@@ -905,12 +961,67 @@ const GEMINI_MODELS = ["gemini-flash-latest", "gemini-flash-lite-latest", "gemin
     dimSprite.visible = true;
   }
 
+  // ---------- Facade materials ----------
+  // f = cost factor against plain plaster walls. Textured materials are drawn in real metres (tile = metres per picture).
+  const MATS = {
+    plaster:  { label: "Plaster",  f: 1.00 },
+    brick:    { label: "Brick",    f: 1.08, rough: 0.92, tex: "brick", tile: [2.4, 1.2] },
+    concrete: { label: "Concrete", f: 0.97, rough: 0.88, tex: "concrete", tile: [3.6, 3.5] },
+    glass:    { label: "Glass",    f: 1.25, color: "#6f8a96", rough: 0.12, metal: 0.55 },
+    wood:     { label: "Wood",     f: 1.12, rough: 0.85, tex: "wood", tile: [1.2, 3] },
+  };
+  const GREEN_ROOF_COST = 150;   // extra $ per m² of planted roof
+  const texCache = {};
+  function matTex(kind) {
+    if (texCache[kind]) return texCache[kind];
+    const c = document.createElement("canvas"); c.width = c.height = 256;
+    const g = c.getContext("2d");
+    const rgb = (r, gg, b) => "rgb(" + (r | 0) + "," + (gg | 0) + "," + (b | 0) + ")";
+    if (kind === "brick") {
+      g.fillStyle = "#cbbfae"; g.fillRect(0, 0, 256, 256);
+      const rows = 10, bh = 256 / rows, bw = 25.6;
+      for (let r = 0; r < rows; r++) for (let k = -1; k <= 10; k++) {
+        const x = k * bw + (r % 2 ? bw / 2 : 0), v = hash(r * 31 + k * 7);
+        g.fillStyle = rgb(150 + v * 40, 72 + v * 22, 52 + v * 14); g.fillRect(x + 1.5, r * bh + 1.5, bw - 3, bh - 3);
+      }
+    } else if (kind === "concrete") {
+      g.fillStyle = "#b4b3ad"; g.fillRect(0, 0, 256, 256);
+      for (let i = 0; i < 1400; i++) { const v = hash(i * 3.1); g.fillStyle = "rgba(" + (v > 0.5 ? "255,255,255" : "60,60,60") + ",0.07)"; g.fillRect(hash(i) * 256, hash(i + 9) * 256, 2, 2); }
+      g.fillStyle = "#8e8d88"; g.fillRect(0, 0, 256, 2); g.fillRect(0, 0, 2, 256);
+      g.fillStyle = "#9c9b96"; [[48, 64], [208, 64], [48, 192], [208, 192]].forEach(([x, y]) => { g.beginPath(); g.arc(x, y, 3, 0, 7); g.fill(); });
+    } else {
+      for (let k = 0; k < 4; k++) { const v = hash(k * 5 + 2); g.fillStyle = rgb(176 + v * 30, 128 + v * 22, 84 + v * 16); g.fillRect(k * 64, 0, 64, 256); g.fillStyle = "rgba(60,40,20,0.12)"; for (let j = 0; j < 6; j++) g.fillRect(k * 64 + 8 + hash(k * 9 + j) * 48, 0, 1, 256); }
+      g.fillStyle = "#5a4330"; for (let k = 0; k < 4; k++) g.fillRect(k * 64, 0, 3, 256);
+    }
+    const t = new THREE.CanvasTexture(c);
+    t.wrapS = t.wrapT = THREE.RepeatWrapping;
+    t.anisotropy = renderer.capabilities.getMaxAnisotropy();
+    const tile = Object.values(MATS).find((m) => m.tex === kind).tile;
+    t.repeat.set(1 / tile[0], 1 / tile[1]);
+    return (texCache[kind] = t);
+  }
+  // Texture coordinates in real metres, so bricks keep their size on every wall.
+  function worldUV(o) {
+    const g = o.mesh.geometry, m = o.mesh, sx = m.scale.x, sy = m.scale.y, sz = m.scale.z;
+    if (!g.attributes.normal) g.computeVertexNormals();
+    const p = g.attributes.position, n = g.attributes.normal, uv = new Float32Array(p.count * 2);
+    for (let i = 0; i < p.count; i++) {
+      const ax = Math.abs(n.getX(i)), ay = Math.abs(n.getY(i)), az = Math.abs(n.getZ(i));
+      let u, v;
+      if (ay >= ax && ay >= az) { u = p.getX(i) * sx; v = p.getZ(i) * sz; }
+      else if (ax >= az) { u = p.getZ(i) * sz; v = (p.getY(i) + 0.5) * sy; }
+      else { u = p.getX(i) * sx; v = (p.getY(i) + 0.5) * sy; }
+      uv[i * 2] = u; uv[i * 2 + 1] = v;
+    }
+    g.setAttribute("uv", new THREE.BufferAttribute(uv, 2));
+  }
+
   // ---------- Building data ----------
   function floorsOf(o) { const d = SHAPES[o.type]; return d.roof || d.open ? 0 : d.single ? 1 : Math.max(1, Math.round(o.mesh.scale.y / FLOOR)); }
   function solid(o) { const d = SHAPES[o.type]; return !d.roof && !d.open; }
   function polyArea(f) { let s = 0; for (let i = 0; i < f.length; i++) { const a = f[i], b = f[(i + 1) % f.length]; s += a[0] * b[1] - b[0] * a[1]; } return Math.abs(s) / 2; }
   function totals() {
-    let gfa = 0, foot = 0, top = 0, floors = 0;
+    let gfa = 0, foot = 0, top = 0, floors = 0, cost = 0;
     objects.forEach((o) => {
       const m = o.mesh, def = SHAPES[o.type];
       top = Math.max(top, m.position.y + m.scale.y / 2);
@@ -918,6 +1029,7 @@ const GEMINI_MODELS = ["gemini-flash-latest", "gemini-flash-lite-latest", "gemin
       const fa = polyArea(def.foot) * m.scale.x * m.scale.z;
       const base = m.position.y - m.scale.y / 2;
       gfa += fa * floorsOf(o);
+      cost += fa * floorsOf(o) * ((MATS[o.mat] || MATS.plaster).f) + (o.green ? fa * GREEN_ROOF_COST / ((TYPE_INFO[$("purpose").value] || TYPE_INFO.School).cost) : 0);
       floors = Math.max(floors, Math.round(base / FLOOR) + floorsOf(o));
       if (base < 0.5) foot += fa;
     });
@@ -926,7 +1038,7 @@ const GEMINI_MODELS = ["gemini-flash-latest", "gemini-flash-lite-latest", "gemin
     return {
       plot_m2: plot, floor_area_m2: Math.round(gfa), footprint_m2: Math.round(foot), site_coverage_pct: Math.round(foot / plot * 100),
       floor_area_ratio: Math.round(gfa / plot * 100) / 100, height_m: Math.round(top * 2) / 2, floors,
-      fits_people: Math.floor(gfa / info.per), people_unit: info.unit, rough_cost_usd: Math.round(gfa * info.cost),
+      fits_people: Math.floor(gfa / info.per), people_unit: info.unit, rough_cost_usd: Math.round(cost * info.cost),
     };
   }
   // Space per person and a rough building cost per m² (gross floor area), typical values used for early estimates.
@@ -981,6 +1093,20 @@ const GEMINI_MODELS = ["gemini-flash-latest", "gemini-flash-lite-latest", "gemin
     if (objects.length >= 2 && !objects.some((o) => o.zone === "entrance")) out.push("No entrance yet. Add a Canopy or ask the AI to review, so one volume becomes the entrance.");
     return out.slice(0, 8);
   }
+  // How long the shadow is at noon on the chosen day, and how far it falls past the north edge of the plot.
+  const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+  function noonShadow() {
+    const alt = sunAngles(12).alt;
+    const [, mo, d] = site.date.split("-").map(Number);
+    const day = d + " " + MONTHS[mo - 1];
+    if (alt <= 0.02) return { day, text: "No sun at noon on " + day + ".", over: 0 };
+    const k = 1 / Math.tan(alt);
+    let len = 0, over = -Infinity;
+    objects.forEach((o) => { if (SHAPES[o.type].plant) return; const b = planBox(o), l = b.y1 * k; len = Math.max(len, l); over = Math.max(over, -site.d / 2 - (b.z0 - l)); });
+    if (!len) return null;
+    over = Math.round(over);
+    return { day, len, over, text: "Noon shadow on " + day + ": " + Math.round(len) + " m long, " + (over > 0 ? "falls " + over + " m onto the neighbour's plot." : "stays on your plot.") };
+  }
   function updateStats() {
     scheduleContext();
     const t = totals();
@@ -995,6 +1121,9 @@ const GEMINI_MODELS = ["gemini-flash-latest", "gemini-flash-lite-latest", "gemin
       ["Fits about", empty ? "—" : t.fits_people.toLocaleString("en-US") + " " + t.people_unit],
       ["Rough cost", empty ? "—" : money(t.rough_cost_usd)],
     ];
+    const sh = noonShadow(), si = $("shadowInfo");
+    si.hidden = empty || !sh;
+    if (!empty && sh) { si.textContent = sh.text; si.classList.toggle("warnt", sh.over > 0); }
     const dl = $("stats"); dl.textContent = "";
     rows.forEach(([k, v, bad]) => { const dt = document.createElement("dt"); dt.textContent = k; const dd = document.createElement("dd"); dd.textContent = v; if (bad) dd.className = "over"; dl.append(dt, dd); });
     const ul = $("checks"); ul.textContent = "";
@@ -1086,6 +1215,7 @@ const GEMINI_MODELS = ["gemini-flash-latest", "gemini-flash-lite-latest", "gemin
   // ---------- Facade detail: floor lines, windows on every floor, an entrance door ----------
   const glassMat = new THREE.MeshStandardMaterial({ color: "#26343d", roughness: 0.18, metalness: 0.55, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2 });
   const doorMat = new THREE.MeshStandardMaterial({ color: "#3a3226", emissive: "#ffb36b", emissiveIntensity: 0.35, roughness: 0.3, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -3 });
+  const greenRoofMat = new THREE.MeshStandardMaterial({ color: "#5f8a46", roughness: 1, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2 });
   const atriumMat = () => new THREE.MeshStandardMaterial({ color: "#9fc3cf", roughness: 0.1, metalness: 0.2, transparent: true, opacity: 0.45 });
   let showDetail = true;
   function inPoly(p, f) { let c = false; for (let i = 0, j = f.length - 1; i < f.length; j = i++) { const a = f[i], b = f[j]; if ((a[1] > p[1]) !== (b[1] > p[1]) && p[0] < (b[0] - a[0]) * (p[1] - a[1]) / (b[1] - a[1]) + a[0]) c = !c; } return c; }
@@ -1093,7 +1223,8 @@ const GEMINI_MODELS = ["gemini-flash-latest", "gemini-flash-lite-latest", "gemin
     if (o.floors) { o.mesh.remove(o.floors); o.floors.traverse((c) => c.geometry && c.geometry.dispose()); o.floors = null; }
     const def = SHAPES[o.type], foot = def.foot, m = o.mesh;
     const sx = m.scale.x, h = m.scale.y, sz = m.scale.z;
-    o.builtKey = [sx, h, sz, o.zone, showDetail].join();
+    o.builtKey = [sx, h, sz, o.zone, showDetail, o.mat, o.green].join();
+    if (o.mat && MATS[o.mat] && MATS[o.mat].tex) worldUV(o);
     o.builtH = h;
     if (!foot || def.glass) return;
     const grp = new THREE.Group();
@@ -1106,6 +1237,12 @@ const GEMINI_MODELS = ["gemini-flash-latest", "gemini-flash-lite-latest", "gemin
       }
       const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(pts, 3));
       grp.add(new THREE.LineSegments(g, floorMat));
+    }
+    if (o.green && !def.core) {
+      // planted roof: a green layer on top of the flat roof
+      const sh = new THREE.Shape(foot.map(([x, z]) => new THREE.Vector2(x * 0.97, -z * 0.97)));
+      const gg = new THREE.ShapeGeometry(sh); gg.rotateX(-Math.PI / 2); gg.translate(0, 0.5 + 0.12 / h, 0);
+      const gm = new THREE.Mesh(gg, greenRoofMat); gm.receiveShadow = true; grp.add(gm);
     }
     if (showDetail && !def.core) {
       // window bands (real meters, bottom to top of the volume)
@@ -1137,7 +1274,7 @@ const GEMINI_MODELS = ["gemini-flash-latest", "gemini-flash-lite-latest", "gemin
         if (e.L < 0.5) return;
         const n = e.L >= 3 ? Math.floor(e.L / 3) : 1;
         const ww = e.L >= 3 ? Math.min(2.1, e.L / n - 0.9) : e.L * 0.9;
-        bands.forEach(([y0, y1], k) => {
+        if (o.mat !== "glass") bands.forEach(([y0, y1], k) => {
           for (let j = 0; j < n; j++) {
             const tc = (j + 0.5) / n, hw = ww / 2 / e.L;
             if (i === doorEdge && k === 0 && Math.abs(tc - 0.5) * e.L < 3) continue;
@@ -1156,7 +1293,7 @@ const GEMINI_MODELS = ["gemini-flash-latest", "gemini-flash-lite-latest", "gemin
     const m = o.mesh, pk = Math.round(m.scale.x * 10) + "," + Math.round(m.scale.z * 10) + "," + Math.round(m.scale.y * 10);
     if (o.planKey && o.planKey !== pk) o.plans = null;          // an AI floor plan no longer fits a resized volume
     o.planKey = pk;
-if (o.builtKey !== [m.scale.x, m.scale.y, m.scale.z, o.zone, showDetail].join()) buildFloors(o); }
+if (o.builtKey !== [m.scale.x, m.scale.y, m.scale.z, o.zone, showDetail, o.mat, o.green].join()) buildFloors(o); }
 
   function addObject(type, opts = {}) {
     const def = SHAPES[type] || SHAPES.box;
@@ -1177,7 +1314,8 @@ if (o.builtKey !== [m.scale.x, m.scale.y, m.scale.z, o.zone, showDetail].join())
     let id = opts.id;
     if (!id) id = "V" + nextId++;
     else { const num = parseInt(id.slice(1), 10); if (num >= nextId) nextId = num + 1; }
-    const o = { id, type, mesh, zone: opts.zone || null, name: opts.name ? String(opts.name).slice(0, 40) : "", reason: "", label: null, floors: null, builtH: 0 };
+    const faceable = !def.roof && !def.open && !def.glass && !def.plant;
+    const o = { id, type, mesh, zone: opts.zone || null, name: opts.name ? String(opts.name).slice(0, 40) : "", reason: "", label: null, floors: null, builtH: 0, mat: faceable && MATS[opts.mat] && opts.mat !== "plaster" ? opts.mat : null, green: faceable && !def.core && !!opts.green };
     o.label = labelSprite(o.id);
     if (def.plant) o.label.visible = false;
     mesh.userData.obj = o;
@@ -1216,7 +1354,15 @@ if (o.builtKey !== [m.scale.x, m.scale.y, m.scale.z, o.zone, showDetail].join())
     if (def.plant) { o.mesh.material.color.set("#ffffff"); scheduleContext(); return; }
     if (def.glass) o.mesh.material.color.set(o.zone && ZONES[o.zone] ? new THREE.Color("#9fc3cf").lerp(new THREE.Color(ZONES[o.zone].color), 0.3) : "#9fc3cf");
     else if (def.roof) o.mesh.material.color.set(o.zone && ZONES[o.zone] && !def.roof ? ZONES[o.zone].color : ROOF);
-    else o.mesh.material.color.set(o.zone && ZONES[o.zone] ? new THREE.Color(NEUTRAL).lerp(new THREE.Color(ZONES[o.zone].color), 0.5) : NEUTRAL);
+    else {
+      const mt = MATS[o.mat], mm = o.mesh.material;
+      const want = mt && mt.tex ? matTex(mt.tex) : null;
+      if (mm.map !== want) { mm.map = want; mm.needsUpdate = true; }
+      mm.roughness = mt && mt.rough != null ? mt.rough : 0.75; mm.metalness = mt && mt.metal ? mt.metal : 0;
+      if (mt && mt.tex) { mm.color.set("#ffffff"); worldUV(o); }
+      else if (mt && mt.color) mm.color.set(mt.color);
+      else mm.color.set(o.zone && ZONES[o.zone] ? new THREE.Color(NEUTRAL).lerp(new THREE.Color(ZONES[o.zone].color), 0.5) : NEUTRAL);
+    }
     if (o.floors !== undefined) refreshDetail(o);
     scheduleContext();
   }
@@ -1230,6 +1376,9 @@ if (o.builtKey !== [m.scale.x, m.scale.y, m.scale.z, o.zone, showDetail].join())
     $("selHint").hidden = !!o;
     $("selId").textContent = o ? o.id + " " + SHAPES[o.type].label.toLowerCase() + (o.name ? " · " + o.name : "") : "";
     $("dimF").disabled = !!(o && (!solid(o) || SHAPES[o.type].single));
+    const cf = canFace(o);
+    $("matSel").disabled = $("matAllBtn").disabled = !cf;
+    $("greenChk").disabled = !cf || !!(o && SHAPES[o.type].core);
     fillInputs();
     updateDims();
   }
@@ -1246,6 +1395,8 @@ if (o.builtKey !== [m.scale.x, m.scale.y, m.scale.z, o.zone, showDetail].join())
     let deg = Math.round(THREE.MathUtils.radToDeg(m.rotation.y));
     if (deg > 180) deg -= 360; if (deg <= -180) deg += 360;
     $("rot").value = deg;
+    $("matSel").value = selected.mat || "plaster";
+    $("greenChk").checked = !!selected.green;
   }
   function readInputs(e) {
     if (!selected) return;
@@ -1264,6 +1415,24 @@ if (o.builtKey !== [m.scale.x, m.scale.y, m.scale.z, o.zone, showDetail].join())
     settle(selected); fillInputs(); changed();
   }
   ["dimW", "dimH", "dimD", "dimF", "posX", "posZ", "rot"].forEach((id) => $(id).addEventListener("change", readInputs));
+  function canFace(o) { if (!o) return false; const d = SHAPES[o.type]; return !d.roof && !d.open && !d.glass && !d.plant; }
+  Object.keys(MATS).forEach((k) => { const op = document.createElement("option"); op.value = k; op.textContent = MATS[k].label; $("matSel").append(op); });
+  $("matSel").addEventListener("change", () => {
+    if (!canFace(selected)) return;
+    pushHistory(); selected.mat = $("matSel").value === "plaster" ? null : $("matSel").value;
+    setColor(selected); refreshDetail(selected); updateStats(); changed();
+  });
+  $("greenChk").addEventListener("change", () => {
+    if (!canFace(selected)) return;
+    pushHistory(); selected.green = $("greenChk").checked;
+    refreshDetail(selected); updateStats(); changed();
+  });
+  $("matAllBtn").onclick = () => {
+    if (!canFace(selected)) return;
+    pushHistory();
+    objects.filter(canFace).forEach((o) => { o.mat = selected.mat; setColor(o); refreshDetail(o); });
+    updateStats(); changed();
+  };
 
   // ---------- Plot inputs ----------
   function readSite() {
@@ -1294,7 +1463,7 @@ if (o.builtKey !== [m.scale.x, m.scale.y, m.scale.z, o.zone, showDetail].join())
     if (!selected) return;
     pushHistory();
     const m = selected.mesh;
-    const o = addObject(selected.type, { dims: [m.scale.x, m.scale.y, m.scale.z], pos: [m.position.x + 4, m.position.y, m.position.z + 4], rot: THREE.MathUtils.radToDeg(m.rotation.y) });
+    const o = addObject(selected.type, { dims: [m.scale.x, m.scale.y, m.scale.z], pos: [m.position.x + 4, m.position.y, m.position.z + 4], rot: THREE.MathUtils.radToDeg(m.rotation.y), zone: selected.zone, mat: selected.mat, green: selected.green });
     select(o); changed();
   };
 
@@ -1449,7 +1618,7 @@ if (o.builtKey !== [m.scale.x, m.scale.y, m.scale.z, o.zone, showDetail].join())
       purpose: $("purpose").value,
       site: { ...site },
       brief: $("briefInput").value.slice(0, 600),
-      objs: objects.map((o) => ({ id: o.id, type: o.type, zone: o.zone, name: o.name || undefined, pl: o.plans || undefined, w: o.mesh.scale.x, h: o.mesh.scale.y, d: o.mesh.scale.z, x: o.mesh.position.x, y: o.mesh.position.y, z: o.mesh.position.z, r: THREE.MathUtils.radToDeg(o.mesh.rotation.y) })),
+      objs: objects.map((o) => ({ id: o.id, type: o.type, zone: o.zone, name: o.name || undefined, pl: o.plans || undefined, mt: o.mat || undefined, gr: o.green ? 1 : undefined, w: o.mesh.scale.x, h: o.mesh.scale.y, d: o.mesh.scale.z, x: o.mesh.position.x, y: o.mesh.position.y, z: o.mesh.position.z, r: THREE.MathUtils.radToDeg(o.mesh.rotation.y) })),
     };
   }
   function restore(snap) {
@@ -1459,6 +1628,9 @@ if (o.builtKey !== [m.scale.x, m.scale.y, m.scale.z, o.zone, showDetail].join())
     const s0 = snap.site || {};
     const nw = Math.min(300, Math.max(20, Math.round(n(s0.w, 60)))), nd = Math.min(300, Math.max(20, Math.round(n(s0.d, 60))));
     site.limH = Math.min(300, Math.max(4, n(s0.limH, 50))); site.limC = Math.min(100, Math.max(5, Math.round(n(s0.limC, 60))));
+    if (CITIES[s0.city]) site.city = s0.city;
+    if (/^\d{4}-\d{2}-\d{2}$/.test(String(s0.date))) site.date = s0.date;
+    sunInputs(); setSun(Number($("sunRange").value));
     if (nw !== site.w || nd !== site.d) { site.w = nw; site.d = nd; buildSite(); }
     siteInputs();
     $("briefInput").value = typeof snap.brief === "string" ? snap.brief.slice(0, 600) : "";
@@ -1466,7 +1638,7 @@ if (o.builtKey !== [m.scale.x, m.scale.y, m.scale.z, o.zone, showDetail].join())
       if (!s || typeof s !== "object") return;
       const id = /^V\d+$/.test(String(s.id)) ? String(s.id) : undefined;
       const zone = ZONES[s.zone] ? s.zone : null;
-      const ob = addObject(String(s.type), { id, zone, name: typeof s.name === "string" ? s.name : "", dims: [Math.min(300, Math.max(1, n(s.w, 10))), Math.min(300, Math.max(1, n(s.h, 10))), Math.min(300, Math.max(1, n(s.d, 10)))], pos: [n(s.x, 0), n(s.y, 5), n(s.z, 0)], rot: n(s.r, 0) });
+      const ob = addObject(String(s.type), { id, zone, mat: typeof s.mt === "string" ? s.mt : null, green: !!s.gr, name: typeof s.name === "string" ? s.name : "", dims: [Math.min(300, Math.max(1, n(s.w, 10))), Math.min(300, Math.max(1, n(s.h, 10))), Math.min(300, Math.max(1, n(s.d, 10)))], pos: [n(s.x, 0), n(s.y, 5), n(s.z, 0)], rot: n(s.r, 0) });
       if (s.pl && typeof s.pl === "object") {
         const pl = {};
         Object.keys(s.pl).slice(0, 90).forEach((k) => {
@@ -1530,7 +1702,7 @@ if (o.builtKey !== [m.scale.x, m.scale.y, m.scale.z, o.zone, showDetail].join())
   $("projName").addEventListener("change", () => { if (current.saved) saveProject(); else current.name = $("projName").value.trim() || "Untitled project"; });
   $("projName").addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); saveProject(); } });
 
-  function labelOf(v) { const o = [...$("purpose").options].find((x) => x.value === v); const t = o ? o.textContent : String(v || ""); return t.charAt(0).toUpperCase() + t.slice(1); }
+  function labelOf(v) { const t = String(v || ""); return t.charAt(0).toUpperCase() + t.slice(1); }   // the English name (the page may show another language)
   function fmtDate(t) { try { return new Date(t).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }); } catch (e) { return ""; } }
   function renderProjects() {
     const list = readProjects();
@@ -1705,7 +1877,9 @@ Functional zoning rules:
 
   function siteText() {
     return `Plot: ${site.w}×${site.d} m (${site.w * site.d} m²), center at (0,0), x to the east, z to the south, y up, units in meters. Every volume must stay fully inside the plot: x_m ± half its width between ${-site.w / 2} and ${site.w / 2}, z_m ± half its depth between ${-site.d / 2} and ${site.d / 2}.
-Planning rules: height limit ${site.limH} m including roofs; maximum site coverage ${site.limC} % (ground footprint at most ${Math.round(site.w * site.d * site.limC / 100)} m²).`;
+Planning rules: height limit ${site.limH} m including roofs; maximum site coverage ${site.limC} % (ground footprint at most ${Math.round(site.w * site.d * site.limC / 100)} m²).
+Location: ${CITIES[site.city][0]} (${CITIES[site.city][1].toFixed(1)}° N). The street is on the south side, a 3-floor neighbour building stands north of the plot: put tall volumes on the south part of the plot so their shadow falls on your own plot, not on the neighbour, and put rooms that need sun on the south side.
+Facade materials you can set per volume with "material": plaster, brick, concrete, glass, wood. "green_roof": true puts a planted roof on a flat roof.`;
   }
 
   function generatePrompt(brief, idea) {
@@ -1854,7 +2028,10 @@ The request may be a recommendation from an earlier review: carry out every part
     throw lastErr || { code: "upstream_error" };
   }
 
+  const LANG_NAME = { ru: "Russian", kz: "Kazakh" };
   async function askAI(prompt, signal) {
+    const ln = LANG_NAME[window.APZ_LANG];
+    if (ln) prompt = prompt.replace(/in English/g, "in " + ln) + "\n\nLanguage: the student reads " + ln + ". Write every text a person will read (reply, names, reasons, comments, recommendations, room names) in " + ln + ". Keep JSON keys, shape names, zone codes and kinds in English."
     if (sampleFn && !claudeOff) {
       try { return await sampleFn.json(prompt, { signal, modelTier: "default", cache: false }); }
       catch (e) {
@@ -2085,6 +2262,7 @@ The request may be a recommendation from an earlier review: carry out every part
       x_m: pick(a, ["x_m", "x"]) ?? (pos.x ?? null), z_m: pick(a, ["z_m", "z"]) ?? (pos.z ?? null),
       base_m: pick(a, ["base_m", "base", "y_m", "elevation_m", "elevation"]), rotation_deg: pick(a, ["rotation_deg", "rotation", "rot", "angle"]),
       zone: pick(a, ["zone", "function", "use"]), name: pick(a, ["name", "label", "title"]),
+      material: pick(a, ["material", "facade", "facade_material"]), green_roof: pick(a, ["green_roof", "greenRoof", "green"]),
     };
   }
   let lastReply = "";
@@ -2116,7 +2294,7 @@ The request may be a recommendation from an earlier review: carry out every part
         const base = num(a.base_m, 0, 300) || 0;
         const x = num(a.x_m, -W2, W2) ?? 0, z = num(a.z_m, -D2, D2) ?? 0;
         const zone = ZONES[String(a.zone || "").toLowerCase()] ? String(a.zone).toLowerCase() : null;
-        addObject(type, { dims: [w, h, d], pos: [x, base + h / 2, z], rot: num(a.rotation_deg, -180, 180) || 0, zone, name: a.name ? String(a.name) : "" });
+        addObject(type, { dims: [w, h, d], pos: [x, base + h / 2, z], rot: num(a.rotation_deg, -180, 180) || 0, zone, name: a.name ? String(a.name) : "", mat: String(a.material || "").toLowerCase(), green: a.green_roof === true || a.green_roof === "true" });
         count++;
       } else if (op === "update") {
         const o = objects.find((x) => x.id === String(a.id));
@@ -2130,6 +2308,11 @@ The request may be a recommendation from an earlier review: carry out every part
         m.position.y = (nb != null ? nb : base) + m.scale.y / 2;
         const x = num(a.x_m, -W2, W2), z = num(a.z_m, -D2, D2), r = num(a.rotation_deg, -180, 180);
         if (x != null) m.position.x = x; if (z != null) m.position.z = z; if (r != null) m.rotation.y = THREE.MathUtils.degToRad(r);
+        if (canFace(o)) {
+          const mk = String(a.material || "").toLowerCase();
+          if (MATS[mk] && (o.mat || "plaster") !== mk) { o.mat = mk === "plaster" ? null : mk; setColor(o); count++; }
+          if (a.green_roof != null && !SHAPES[o.type].core) { const gv = a.green_roof === true || a.green_roof === "true"; if (gv !== o.green) { o.green = gv; count++; } }
+        }
         settle(o);
         const after = [m.scale.x, m.scale.y, m.scale.z, m.position.x, m.position.y, m.position.z, m.rotation.y].map((v) => Math.round(v * 100)).join(",");
         if (after !== before) count++;
@@ -2359,9 +2542,12 @@ The request may be a recommendation from an earlier review: carry out every part
 
   // ---------- Export: PDF report (a small PDF writer, no library) ----------
   const WIN = { "×": 0xD7, "²": 0xB2, "·": 0xB7, "—": 0x97, "–": 0x96, "’": 0x92, "‘": 0x91, "“": 0x93, "”": 0x94, "°": 0xB0, "…": 0x85, "•": 0x95, "↔": 0x2D, "↕": 0x7C, "✓": 0x2B };
+  // The PDF font has only Latin letters: Russian and Kazakh text is written in Latin letters (transliteration).
+  const CYR = { а: "a", б: "b", в: "v", г: "g", д: "d", е: "e", ё: "yo", ж: "zh", з: "z", и: "i", й: "y", к: "k", л: "l", м: "m", н: "n", о: "o", п: "p", р: "r", с: "s", т: "t", у: "u", ф: "f", х: "kh", ц: "ts", ч: "ch", ш: "sh", щ: "shch", ъ: "", ы: "y", ь: "", э: "e", ю: "yu", я: "ya", ә: "a", ғ: "gh", қ: "q", ң: "ng", ө: "o", ұ: "u", ү: "u", һ: "h", і: "i" };
+  function translit(s) { return String(s).replace(/[\u0400-\u04FF]/g, (ch) => { const l = ch.toLowerCase(), t = CYR[l]; if (t == null) return "?"; return ch === l ? t : t.charAt(0).toUpperCase() + t.slice(1); }); }
   function pdfStr(s) {
     let out = "";
-    for (const ch of String(s)) {
+    for (const ch of translit(s)) {
       let c = WIN[ch] != null ? WIN[ch] : ch.charCodeAt(0);
       if (c > 255) c = 63;
       const t = String.fromCharCode(c);
@@ -2371,7 +2557,7 @@ The request may be a recommendation from an earlier review: carry out every part
   }
   function wrapText(s, size, width) {
     const max = Math.max(10, Math.floor(width / (size * 0.5)));
-    const words = String(s).split(/\s+/), lines = []; let cur = "";
+    const words = translit(s).split(/\s+/), lines = []; let cur = "";
     words.forEach((w) => { if ((cur + " " + w).trim().length > max && cur) { lines.push(cur); cur = w; } else cur = (cur + " " + w).trim(); });
     if (cur) lines.push(cur);
     return lines;
@@ -2679,7 +2865,10 @@ Reply with only JSON: {"reply":"one sentence about the layout","rooms":[{"name":
   });
 
   const why = $("why");
+  const whyEn = why.innerHTML;
   const words = [];
+  function splitWhy() {
+  words.length = 0;
   [...why.childNodes].forEach((node) => {
     const hl = node.nodeType === 1;
     const frag = document.createDocumentFragment();
@@ -2692,6 +2881,306 @@ Reply with only JSON: {"reply":"one sentence about the layout","rooms":[{"name":
     node.replaceWith(frag);
   });
   if (reduceMotion) words.forEach((w) => w.classList.add("on"));
+  window.dispatchEvent(new Event("scroll"));
+  }
+  splitWhy();
+  // ---------- Languages: EN / RU / KZ ----------
+  // The page is written in English. A translator swaps every text on screen (also text added later) for the chosen language.
+  // T: exact texts. PATS: texts with numbers or names in them, {0} {1} are kept and translated on their own if possible.
+  const T = {
+    "A 3D tool for architecture students. Build a building from simple volumes, then let the AI check the composition, decide what goes where and change the model when you ask it to.": ["3D-инструмент для студентов-архитекторов. Соберите здание из простых объёмов, а ИИ проверит композицию, решит, что где разместить, и изменит модель по вашей просьбе.", "Сәулет студенттеріне арналған 3D құрал. Ғимаратты қарапайым көлемдерден құрастырыңыз, ал ЖИ композицияны тексеріп, не қайда орналасатынын шешеді және сұрауыңыз бойынша модельді өзгертеді."],
+    "Building type": ["Тип здания", "Ғимарат түрі"],
+    "Choose what you're designing. Each type opens with its own example building, and the AI uses the type to decide what each volume should hold, for example classrooms, a lobby or stairs.": ["Выберите, что вы проектируете. Каждый тип открывается со своим примером, а ИИ по типу решает, что разместить в каждом объёме: классы, вестибюль или лестницы.", "Не жобалайтыныңызды таңдаңыз. Әр түр өз мысалымен ашылады, ал ЖИ түрге қарап әр көлемде не болатынын шешеді: сыныптар, фойе немесе баспалдақтар."],
+    "School": ["Школа", "Мектеп"], "Residential building": ["Жилой дом", "Тұрғын үй"], "Museum": ["Музей", "Мұражай"],
+    "Office building": ["Офисное здание", "Кеңсе ғимараты"], "Library": ["Библиотека", "Кітапхана"], "Sports complex": ["Спортивный комплекс", "Спорт кешені"],
+    "school": ["школа", "мектеп"], "residential building": ["жилой дом", "тұрғын үй"], "museum": ["музей", "мұражай"],
+    "office building": ["офисное здание", "кеңсе ғимараты"], "library": ["библиотека", "кітапхана"], "sports complex": ["спортивный комплекс", "спорт кешені"],
+    "You'll start from a school: a classroom block, a round assembly hall, a stair tower and an entrance wing.": ["Вы начнёте со школы: учебный корпус, круглый актовый зал, лестничная башня и входное крыло.", "Мектептен бастайсыз: оқу корпусы, дөңгелек мәжіліс залы, баспалдақ мұнарасы және кіреберіс қанаты."],
+    "You'll start from housing: a 9-storey apartment block, a 13-storey tower, a lobby and low townhouses.": ["Вы начнёте с жилья: 9-этажный дом, 13-этажная башня, вестибюль и низкие таунхаусы.", "Тұрғын үйден бастайсыз: 9 қабатты үй, 13 қабатты мұнара, фойе және аласа таунхаустар."],
+    "You'll start from a museum: galleries around a courtyard, a glass entrance pyramid, a café rotunda and workshops.": ["Вы начнёте с музея: галереи вокруг двора, стеклянная входная пирамида, кафе-ротонда и мастерские.", "Мұражайдан бастайсыз: аула айналасындағы галереялар, шыны кіреберіс пирамидасы, ротонда-кафе және шеберханалар."],
+    "You'll start from an office: a 2-storey podium with a 12-storey tower, rooftop meeting rooms and an entrance pavilion.": ["Вы начнёте с офиса: 2-этажный стилобат с 12-этажной башней, переговорные на крыше и входной павильон.", "Кеңседен бастайсыз: 12 қабатты мұнарасы бар 2 қабатты стилобат, шатырдағы келіссөз бөлмелері және кіреберіс павильоны."],
+    "You'll start from a library: reading rooms under a gable roof, a round reading hall, a book storage tower and an entrance.": ["Вы начнёте с библиотеки: читальные залы под двускатной крышей, круглый читальный зал, башня книгохранилища и вход.", "Кітапханадан бастайсыз: қос беткейлі шатыр астындағы оқу залдары, дөңгелек оқу залы, кітап қоймасының мұнарасы және кіреберіс."],
+    "You'll start from a sports complex: a large hall with a roof, changing rooms and a café with stands.": ["Вы начнёте со спорткомплекса: большой зал с крышей, раздевалки и кафе с трибунами.", "Спорт кешенінен бастайсыз: шатырлы үлкен зал, киім ауыстыратын бөлмелер және трибуналы кафе."],
+    "Open the builder →": ["Открыть конструктор →", "Құрастырғышты ашу →"],
+    "or start with an empty site": ["или начать с пустого участка", "немесе бос учаскеден бастау"],
+    "Your saved projects": ["Ваши сохранённые проекты", "Сақталған жобаларыңыз"],
+    "Scroll to see what it does": ["Прокрутите, чтобы узнать больше", "Толығырақ білу үшін төмен айналдырыңыз"],
+    "Why we made it": ["Зачем мы это сделали", "Неге жасадық"],
+    "How it works": ["Как это работает", "Бұл қалай жұмыс істейді"],
+    "Describe.": ["Опишите.", "Сипаттаңыз."],
+    "Enter your plot size and the planning limits, then write what you need, like \"a school for 400 students\". The AI designs a first version that fits.": ["Введите размер участка и градостроительные ограничения, затем напишите, что нужно, например «школа на 400 учеников». ИИ спроектирует первый подходящий вариант.", "Учаске өлшемі мен қала құрылысы шектеулерін енгізіп, не керек екенін жазыңыз, мысалы «400 оқушыға арналған мектеп». ЖИ сәйкес келетін алғашқы нұсқаны жобалайды."],
+    "Stack.": ["Соберите.", "Құрастырыңыз."],
+    "Change it with blocks, towers, L- and U-shaped wings, cylinders and roofs. Drag volumes or type exact sizes. You always see the floor area, how many people it fits and a rough cost.": ["Меняйте его блоками, башнями, Г- и П-образными крыльями, цилиндрами и крышами. Перетаскивайте объёмы или вводите точные размеры. Площадь, вместимость и примерная стоимость всегда на виду.", "Оны блоктармен, мұнаралармен, Г және П тәрізді қанаттармен, цилиндрлермен және шатырлармен өзгертіңіз. Көлемдерді сүйреңіз немесе нақты өлшемдерді енгізіңіз. Аудан, сыйымдылық және шамамен құны әрқашан көрініп тұрады."],
+    "Ask.": ["Спросите.", "Сұраңыз."],
+    "The AI reads sizes and positions, scores balance, proportion and rhythm, and decides what each volume should hold.": ["ИИ читает размеры и положение, оценивает баланс, пропорции и ритм и решает, что разместить в каждом объёме.", "ЖИ өлшемдер мен орындарды оқып, теңгерімді, пропорцияны және ырғақты бағалайды және әр көлемде не болатынын шешеді."],
+    "Tell.": ["Скажите.", "Айтыңыз."],
+    "Type what you want, like \"add a 30 m tower next to the main block\", and the AI changes the model for you. Don't like it? Undo.": ["Напишите, что хотите, например «добавь башню 30 м рядом с главным корпусом», и ИИ изменит модель. Не понравилось? Отмените.", "Не қалайтыныңызды жазыңыз, мысалы «негізгі корпустың жанына 30 м мұнара қос», сонда ЖИ модельді өзгертеді. Ұнамады ма? Болдырмаңыз."],
+    "Take it with you.": ["Заберите с собой.", "Өзіңізбен алыңыз."],
+    "Download a PDF report for your tutor, or a 3D file (OBJ) to keep working in SketchUp, Revit or Rhino.": ["Скачайте PDF-отчёт для преподавателя или 3D-файл (OBJ), чтобы продолжить работу в SketchUp, Revit или Rhino.", "Оқытушыға PDF есебін немесе SketchUp, Revit не Rhino-да жалғастыру үшін 3D файлды (OBJ) жүктеп алыңыз."],
+    "What the AI checks": ["Что проверяет ИИ", "ЖИ нені тексереді"],
+    "Balance": ["Баланс", "Теңгерім"], "Proportion": ["Пропорция", "Пропорция"], "Rhythm": ["Ритм", "Ырғақ"],
+    "Is the visual weight spread evenly, or does one side pull the building over?": ["Равномерно ли распределён визуальный вес или одна сторона перевешивает?", "Көрнекі салмақ біркелкі бөлінген бе, әлде бір жағы басым ба?"],
+    "Do the sizes relate to each other, and is there one volume that clearly leads?": ["Соотносятся ли размеры между собой и есть ли один явно главный объём?", "Өлшемдер бір-бірімен үйлесе ме және анық басым бір көлем бар ма?"],
+    "Do heights and spacing follow a pattern, or are they random?": ["Подчиняются ли высоты и интервалы закономерности или они случайны?", "Биіктіктер мен аралықтар заңдылыққа бағына ма, әлде кездейсоқ па?"],
+    "Entrance": ["Вход", "Кіреберіс"], "Main spaces": ["Основные помещения", "Негізгі бөлмелер"], "Public area": ["Общественная зона", "Қоғамдық аймақ"],
+    "Service area": ["Служебная зона", "Қызметтік аймақ"], "Stairs and lifts": ["Лестницы и лифты", "Баспалдақтар мен лифтілер"], "Technical rooms": ["Технические помещения", "Техникалық бөлмелер"],
+    "Each volume gets one of these functions and turns that color on the model.": ["Каждый объём получает одну из этих функций и окрашивается в её цвет.", "Әр көлем осы функциялардың біреуін алып, модельде сол түске боялады."],
+    "Who made it": ["Кто сделал", "Кім жасады"], "Team": ["Команда", "Команда"], "Group": ["Группа", "Топ"], "Course": ["Курс", "Курс"],
+    "Fundamentals of AI": ["Основы ИИ", "ЖИ негіздері"], "Year": ["Год", "Жыл"], "Fundamentals of AI, 2026": ["Основы ИИ, 2026", "ЖИ негіздері, 2026"],
+    "Project lead, team captain": ["Руководитель проекта, капитан команды", "Жоба жетекшісі, команда капитаны"],
+    "Defined the problem, planned the work, ran the user survey and put the documents together.": ["Постановка проблемы, план работ, опрос пользователей и подготовка документов.", "Мәселені анықтау, жұмыс жоспары, пайдаланушылар сауалнамасы және құжаттарды дайындау."],
+    "Prototype developer": ["Разработчик прототипа", "Прототип әзірлеушісі"],
+    "Built the website and the 3D builder, connected the AI and fixed what broke.": ["Сайт и 3D-конструктор, подключение ИИ и исправление ошибок.", "Сайт пен 3D құрастырғыш, ЖИ қосу және қателерді түзету."],
+    "AI engineer, data analyst": ["ИИ-инженер, аналитик данных", "ЖИ инженері, деректер талдаушысы"],
+    "Chose the AI model, wrote the prompt and the knowledge base, and tested the answers.": ["Выбор модели ИИ, промпт и база знаний, проверка ответов.", "ЖИ моделін таңдау, промпт пен білім қоры, жауаптарды тексеру."],
+    "Designer, speaker": ["Дизайнер, спикер", "Дизайнер, спикер"],
+    "Designed the interface, made the presentation and the demo video, and presents the project.": ["Дизайн интерфейса, презентация и демо-видео, выступление с проектом.", "Интерфейс дизайны, презентация мен демо-бейне, жобаны таныстыру."],
+    "Save project": ["Сохранить проект", "Жобаны сақтау"], "Not saved yet": ["Ещё не сохранено", "Әлі сақталмаған"], "← back to start": ["← на главную", "← басты бетке"], "✓ Saved": ["✓ Сохранено", "✓ Сақталды"],
+    "Plot and rules": ["Участок и правила", "Учаске және ережелер"], "Plot width, m": ["Ширина участка, м", "Учаске ені, м"], "Plot depth, m": ["Глубина участка, м", "Учаске тереңдігі, м"],
+    "Height limit, m": ["Предельная высота, м", "Биіктік шегі, м"], "Max coverage, %": ["Макс. застройка, %", "Макс. тығыздық, %"],
+    "Coverage is the part of the plot covered by the building. Your city's planning rules set both limits.": ["Процент застройки — доля участка под зданием. Оба предела задают градостроительные правила вашего города.", "Құрылыс тығыздығы — учаскенің ғимарат алып жатқан бөлігі. Екі шекті де қалаңыздың қала құрылысы ережелері белгілейді."],
+    "City": ["Город", "Қала"], "Day": ["День", "Күн"], "Winter": ["Зима", "Қыс"], "Spring": ["Весна", "Көктем"], "Summer": ["Лето", "Жаз"],
+    "Astana": ["Астана", "Астана"], "Almaty": ["Алматы", "Алматы"], "Shymkent": ["Шымкент", "Шымкент"], "Karaganda": ["Караганда", "Қарағанды"], "Aktobe": ["Актобе", "Ақтөбе"], "Atyrau": ["Атырау", "Атырау"],
+    "Moscow": ["Москва", "Мәскеу"], "Istanbul": ["Стамбул", "Стамбул"], "Ankara": ["Анкара", "Анкара"], "Berlin": ["Берлин", "Берлин"], "London": ["Лондон", "Лондон"], "Dubai": ["Дубай", "Дубай"],
+    "Jan": ["янв", "қаң"], "Feb": ["фев", "ақп"], "Mar": ["мар", "нау"], "Apr": ["апр", "сәу"], "May": ["мая", "мам"], "Jun": ["июн", "мау"], "Jul": ["июл", "шіл"], "Aug": ["авг", "там"], "Sep": ["сен", "қыр"], "Oct": ["окт", "қаз"], "Nov": ["ноя", "қар"], "Dec": ["дек", "жел"],
+    "The sun follows its real path for this city and day. Move the Sun slider under the model to change the hour. The grey block north of the plot is the neighbour: see if your building shades it.": ["Солнце движется по реальной траектории для этого города и дня. Ползунок «Солнце» под моделью меняет час. Серый блок к северу от участка — соседнее здание: посмотрите, не затеняет ли его ваш дом.", "Күн осы қала мен күнге сай нақты жолымен жүреді. Модель астындағы «Күн» жүгірткісі сағатты өзгертеді. Учаскенің солтүстігіндегі сұр блок — көрші ғимарат: сіздің ғимаратыңыз оны көлеңкелей ме, қараңыз."],
+    "Building data": ["Показатели здания", "Ғимарат көрсеткіштері"], "Floor area": ["Общая площадь", "Жалпы аудан"], "Footprint": ["Площадь застройки", "Құрылыс ауданы"],
+    "Coverage": ["Застройка", "Тығыздық"], "Floor area ratio": ["Коэф. плотности", "Тығыздық коэф."], "Height": ["Высота", "Биіктік"], "Floors": ["Этажи", "Қабаттар"],
+    "Fits about": ["Вмещает около", "Шамамен сыяды"], "Rough cost": ["Примерная стоимость", "Шамамен құны"],
+    "students": ["учеников", "оқушы"], "residents": ["жильцов", "тұрғын"], "visitors at once": ["посетителей одновременно", "келуші бір мезгілде"], "workplaces": ["рабочих мест", "жұмыс орны"],
+    "readers at once": ["читателей одновременно", "оқырман бір мезгілде"], "people at once": ["человек одновременно", "адам бір мезгілде"],
+    "m": ["м", "м"], "m²": ["м²", "м²"], "fl.": ["эт.", "қаб."], "volumes": ["объёмов", "көлем"], "volume": ["объём", "көлем"], "trees": ["дерева", "ағаш"],
+    "night": ["ночь", "түн"], "Language": ["Язык", "Тіл"],
+    "Facade": ["Фасад", "Қасбет"], "Green roof": ["Зелёная кровля", "Жасыл шатыр"], "Plaster": ["Штукатурка", "Сылақ"], "Brick": ["Кирпич", "Кірпіш"],
+    "Concrete": ["Бетон", "Бетон"], "Glass": ["Стекло", "Шыны"], "Wood": ["Дерево", "Ағаш"],
+    "Use this facade on all volumes": ["Этот фасад — на все объёмы", "Бұл қасбетті барлық көлемге"],
+    "Facade and green roof change the look and the rough cost.": ["Фасад и зелёная кровля меняют вид и примерную стоимость.", "Қасбет пен жасыл шатыр көрінісі мен шамамен құнын өзгертеді."],
+    "Fits the plot and the rules.": ["Вписывается в участок и правила.", "Учаскеге және ережелерге сай."],
+    "No entrance yet. Add a Canopy or ask the AI to review, so one volume becomes the entrance.": ["Входа пока нет. Добавьте «Навес» или попросите ИИ сделать разбор, чтобы один объём стал входом.", "Кіреберіс әлі жоқ. «Шатырша» қосыңыз немесе ЖИ-ден талдау сұраңыз, сонда бір көлем кіреберіс болады."],
+    "Add a volume": ["Добавить объём", "Көлем қосу"],
+    "A new volume goes right next to the selected one. When you move a volume, it snaps to its neighbour.": ["Новый объём ставится рядом с выбранным. При перемещении объём примыкает к соседу.", "Жаңа көлем таңдалғанның жанына қойылады. Жылжытқанда көлем көршісіне жабысады."],
+    "Building parts": ["Части здания", "Ғимарат бөліктері"], "Wing": ["Крыло", "Қанат"], "12 m deep": ["глубина 12 м", "тереңдігі 12 м"], "Hall": ["Зал", "Зал"], "big span": ["большой пролёт", "үлкен аралық"],
+    "Stair core": ["Лестничный узел", "Баспалдақ торабы"], "stairs + lifts": ["лестницы + лифты", "баспалдақ + лифт"], "Atrium": ["Атриум", "Атриум"], "glass": ["стекло", "шыны"],
+    "Link": ["Переход", "Өтпелі дәліз"], "corridor": ["коридор", "дәліз"], "Canopy": ["Навес", "Шатырша"], "entrance": ["вход", "кіреберіс"],
+    "Volumes": ["Объёмы", "Көлемдер"], "Cube": ["Куб", "Текше"], "Block": ["Блок", "Блок"], "Tower": ["Башня", "Мұнара"], "L-wing": ["Г-крыло", "Г-қанат"], "U-court": ["П-двор", "П-аула"], "Cylinder": ["Цилиндр", "Цилиндр"],
+    "Roofs": ["Крыши", "Шатырлар"], "Prism": ["Призма", "Призма"], "gable roof": ["двускатная крыша", "қос беткейлі шатыр"], "Pyramid": ["Пирамида", "Пирамида"], "hip roof": ["вальмовая крыша", "төрт беткейлі шатыр"],
+    "Landscape": ["Озеленение", "Көгалдандыру"], "Tree": ["Дерево", "Ағаш"], "6 m crown": ["крона 6 м", "тәжі 6 м"], "Tree row": ["Ряд деревьев", "Ағаш қатары"],
+    "Selected": ["Выбрано", "Таңдалған"], "Click a volume to select it.": ["Нажмите на объём, чтобы выбрать его.", "Таңдау үшін көлемді басыңыз."],
+    "Move": ["Сдвиг", "Жылжыту"], "Rotate": ["Поворот", "Бұру"], "Size": ["Размер", "Өлшем"],
+    "Width, m": ["Ширина, м", "Ені, м"], "Depth, m": ["Глубина, м", "Тереңдігі, м"], "Height, m": ["Высота, м", "Биіктігі, м"],
+    "East ↔ west, m": ["Восток ↔ запад, м", "Шығыс ↔ батыс, м"], "North ↕ south, m": ["Север ↕ юг, м", "Солтүстік ↕ оңтүстік, м"], "Turn, °": ["Поворот, °", "Бұрылыс, °"],
+    "Drag a volume to move it. Arrow keys move it 1 m (Shift: 5 m).": ["Перетащите объём, чтобы сдвинуть. Стрелки двигают на 1 м (Shift: 5 м).", "Жылжыту үшін көлемді сүйреңіз. Бағыт пернелері 1 м жылжытады (Shift: 5 м)."],
+    "Copy": ["Копия", "Көшіру"], "Delete": ["Удалить", "Жою"], "Floor plan": ["План этажа", "Қабат жоспары"],
+    "Scene": ["Сцена", "Сахна"], "Load example": ["Загрузить пример", "Мысал жүктеу"], "Clear": ["Очистить", "Тазалау"],
+    "Export": ["Экспорт", "Экспорт"], "Report (PDF)": ["Отчёт (PDF)", "Есеп (PDF)"], "3D model (OBJ)": ["3D-модель (OBJ)", "3D модель (OBJ)"], "Image (PNG)": ["Изображение (PNG)", "Сурет (PNG)"],
+    "The PDF has a 3D view, the numbers and the AI review. OBJ opens in SketchUp, Revit, Rhino and Blender.": ["В PDF — 3D-вид, показатели и разбор ИИ (на английском). OBJ открывается в SketchUp, Revit, Rhino и Blender.", "PDF-те 3D көрініс, көрсеткіштер және ЖИ талдауы бар (ағылшынша). OBJ SketchUp, Revit, Rhino және Blender-де ашылады."],
+    "Download project": ["Скачать проект", "Жобаны жүктеп алу"], "Open project": ["Открыть проект", "Жобаны ашу"],
+    "Save project keeps your work in this browser. To take it to another computer, download the project file. Drag the empty space to look around, scroll to zoom.": ["«Сохранить проект» хранит работу в этом браузере. Чтобы перенести на другой компьютер, скачайте файл проекта. Тяните пустое место, чтобы осмотреться, колесо мыши — масштаб.", "«Жобаны сақтау» жұмысты осы браузерде сақтайды. Басқа компьютерге көшіру үшін жоба файлын жүктеп алыңыз. Айналаға қарау үшін бос жерді сүйреңіз, масштаб — тышқан дөңгелегі."],
+    "Plan": ["План", "Жоспар"], "Front": ["Фасад", "Қасбет"], "Side": ["Сбоку", "Бүйір"], "Details": ["Детали", "Бөлшектер"], "↶ Undo": ["↶ Отменить", "↶ Болдырмау"], "Redo ↷": ["Вернуть ↷", "Қайтару ↷"], "Sun": ["Солнце", "Күн"],
+    "Top view, like a site plan": ["Вид сверху, как генплан", "Жоғарыдан көрініс, бас жоспар сияқты"], "View from the south": ["Вид с юга", "Оңтүстіктен көрініс"], "View from the east": ["Вид с востока", "Шығыстан көрініс"],
+    "3D view": ["3D-вид", "3D көрініс"], "Windows, doors, the street, trees and people": ["Окна, двери, улица, деревья и люди", "Терезелер, есіктер, көше, ағаштар және адамдар"],
+    "Undo (Ctrl+Z)": ["Отменить (Ctrl+Z)", "Болдырмау (Ctrl+Z)"], "Redo (Ctrl+Y)": ["Вернуть (Ctrl+Y)", "Қайтару (Ctrl+Y)"],
+    "Time of day: move the sun and see the shadows": ["Время суток: двигайте солнце и смотрите тени", "Тәулік уақыты: күнді жылжытып, көлеңкелерді қараңыз"],
+    "Tools": ["Инструменты", "Құралдар"], "AI": ["ИИ", "ЖИ"], "Mode": ["Режим", "Режим"], "Project name": ["Название проекта", "Жоба атауы"], "Start": ["Начало", "Бастау"],
+    "Let the AI design it": ["Пусть ИИ спроектирует", "ЖИ жобаласын"],
+    "Describe what you need. The AI builds a first version on your plot, within the rules. You can change everything after.": ["Опишите, что нужно. ИИ построит первый вариант на вашем участке по правилам. Потом всё можно изменить.", "Не керек екенін сипаттаңыз. ЖИ учаскеңізде ережеге сай алғашқы нұсқаны салады. Кейін бәрін өзгертуге болады."],
+    "Design the building": ["Спроектировать здание", "Ғимаратты жобалау"], "Stop": ["Стоп", "Тоқтату"],
+    "Tell the AI what to change": ["Скажите ИИ, что изменить", "ЖИ-ге не өзгерту керегін айтыңыз"],
+    "Write a request in plain words. The AI edits the model and tells you what it did.": ["Напишите просьбу простыми словами. ИИ изменит модель и расскажет, что сделал.", "Сұрауды қарапайым сөзбен жазыңыз. ЖИ модельді өзгертіп, не істегенін айтады."],
+    "Do it": ["Выполнить", "Орындау"], "Review the composition": ["Разбор композиции", "Композицияны талдау"], "Ask the AI": ["Спросить ИИ", "ЖИ-ден сұрау"],
+    "The AI will score balance, proportion and rhythm, give each volume a function (you'll see it as a color) and suggest a few changes you can apply with one click.": ["ИИ оценит баланс, пропорции и ритм, назначит каждому объёму функцию (она будет видна цветом) и предложит изменения, которые можно применить одним нажатием.", "ЖИ теңгерімді, пропорция мен ырғақты бағалап, әр көлемге функция береді (ол түспен көрінеді) және бір басумен қолдануға болатын өзгерістер ұсынады."],
+    "A school for 400 students, 3 floors, with a gym": ["Школа на 400 учеников, 3 этажа, со спортзалом", "400 оқушыға арналған мектеп, 3 қабат, спорт залымен"],
+    "A small primary school for 200 children, 2 floors": ["Небольшая начальная школа на 200 детей, 2 этажа", "200 балаға арналған шағын бастауыш мектеп, 2 қабат"],
+    "Apartments for about 300 residents with a courtyard": ["Квартиры примерно на 300 жильцов с двором", "Ауласы бар, шамамен 300 тұрғынға арналған пәтерлер"],
+    "A 16-storey tower with shops on the ground floor": ["16-этажная башня с магазинами на первом этаже", "Бірінші қабатында дүкендері бар 16 қабатты мұнара"],
+    "A city history museum with 4 galleries and a café": ["Музей истории города с 4 галереями и кафе", "4 галереясы мен кафесі бар қала тарихы мұражайы"],
+    "A small art gallery with a sculpture courtyard": ["Небольшая галерея с двором для скульптур", "Мүсіндер ауласы бар шағын көркем галерея"],
+    "Offices for 600 people with a lobby and a café": ["Офисы на 600 человек с вестибюлем и кафе", "Фойесі мен кафесі бар 600 адамға арналған кеңселер"],
+    "A 4-storey office for a design studio of 120 people": ["4-этажный офис для дизайн-студии на 120 человек", "120 адамдық дизайн-студияға арналған 4 қабатты кеңсе"],
+    "A city library with 200 reading places and a lecture hall": ["Городская библиотека на 200 мест с лекционным залом", "200 оқу орны мен дәріс залы бар қалалық кітапхана"],
+    "A quiet university library, 3 floors": ["Тихая университетская библиотека, 3 этажа", "Тыныш университет кітапханасы, 3 қабат"],
+    "A sports centre with a pool and a gym hall": ["Спортцентр с бассейном и спортзалом", "Бассейні мен спорт залы бар спорт орталығы"],
+    "A football training hall with stands for 500": ["Футбольный манеж с трибунами на 500 мест", "500 орындық трибунасы бар футбол манежі"],
+    "A school for 400 students, 3 floors, a gym and a quiet courtyard": ["Школа на 400 учеников, 3 этажа, спортзал и тихий двор", "400 оқушыға мектеп, 3 қабат, спорт залы және тыныш аула"],
+    "Add a 30 m tower east of the main block": ["Добавь башню 30 м к востоку от главного корпуса", "Негізгі корпустың шығысына 30 м мұнара қос"],
+    "Add a 30 m tower next to V1": ["Добавь башню 30 м рядом с V1", "V1 жанына 30 м мұнара қос"], "Make V1 one floor higher": ["Сделай V1 на этаж выше", "V1-ді бір қабатқа биіктет"],
+    "Put a gable roof on V5": ["Поставь двускатную крышу на V5", "V5-ке қос беткейлі шатыр қой"], "Move V2 closer to V1": ["Придвинь V2 ближе к V1", "V2-ні V1-ге жақындат"],
+    "Remove the smallest volume": ["Убери самый маленький объём", "Ең кіші көлемді алып таста"],
+    "Floor": ["Этаж", "Қабат"], "Close ✕": ["Закрыть ✕", "Жабу ✕"], "Let the AI lay out this floor": ["Пусть ИИ распланирует этаж", "Бұл қабатты ЖИ жоспарласын"], "Download plan (SVG)": ["Скачать план (SVG)", "Жоспарды жүктеу (SVG)"],
+    "Ground floor": ["Первый этаж", "Бірінші қабат"],
+    "Standard layout: rooms along a corridor, stairs and toilets at one end.": ["Типовая планировка: комнаты вдоль коридора, лестница и санузлы в торце.", "Типтік жоспар: бөлмелер дәліз бойында, баспалдақ пен дәретханалар бір шетінде."],
+    "Layout by the AI.": ["Планировка от ИИ.", "ЖИ жасаған жоспар."],
+    "Layout by the AI. The standard layout comes back if you change the volume's size.": ["Планировка от ИИ. Если изменить размер объёма, вернётся типовая.", "ЖИ жасаған жоспар. Көлем өлшемін өзгертсеңіз, типтік жоспар қайтады."],
+    "Select a building volume (not a roof or canopy) to see its plan.": ["Выберите объём здания (не крышу и не навес), чтобы увидеть план.", "Жоспарын көру үшін ғимарат көлемін таңдаңыз (шатыр не шатырша емес)."],
+    "The AI is laying out the rooms… 10–40 seconds.": ["ИИ раскладывает помещения… 10–40 секунд.", "ЖИ бөлмелерді орналастыруда… 10–40 секунд."],
+    "Classroom": ["Класс", "Сынып"], "Corridor": ["Коридор", "Дәліз"], "Stairs": ["Лестница", "Баспалдақ"], "WC": ["С/у", "Д/х"], "lift": ["лифт", "лифт"], "Lobby": ["Вестибюль", "Фойе"],
+    "Assembly hall": ["Актовый зал", "Мәжіліс залы"], "Book stacks": ["Книгохранилище", "Кітап қоймасы"], "Changing room": ["Раздевалка", "Киім ауыстыру бөлмесі"], "Changing rooms": ["Раздевалки", "Киім ауыстыру бөлмелері"],
+    "Lecture hall": ["Лекционный зал", "Дәріс залы"], "Lending desk": ["Выдача книг", "Кітап беру"], "Meeting room": ["Переговорная", "Келіссөз бөлмесі"], "Meeting rooms": ["Переговорные", "Келіссөз бөлмелері"],
+    "Open office": ["Опенспейс", "Ашық кеңсе"], "Open stacks": ["Открытый фонд", "Ашық қор"], "Plant room": ["Техпомещение", "Техникалық бөлме"], "Reading hall": ["Читальный зал", "Оқу залы"],
+    "Reading room": ["Читальный зал", "Оқу бөлмесі"], "Reading rooms": ["Читальные залы", "Оқу бөлмелері"], "Sports hall": ["Спортзал", "Спорт залы"], "Ticket hall": ["Кассовый зал", "Билет залы"],
+    "Exhibition hall": ["Выставочный зал", "Көрме залы"], "Gallery hall": ["Галерея", "Галерея залы"], "Conference hall": ["Конференц-зал", "Конференц-зал"], "Community hall": ["Общий зал", "Қоғамдық зал"],
+    "Courtyard hall": ["Зал у двора", "Аула залы"], "Main entrance": ["Главный вход", "Басты кіреберіс"], "Glass entrance": ["Стеклянный вход", "Шыны кіреберіс"], "Entrance and lending": ["Вход и выдача", "Кіреберіс және кітап беру"],
+    "Café and stands": ["Кафе и трибуны", "Кафе мен трибуналар"], "Café rotunda": ["Кафе-ротонда", "Ротонда-кафе"], "Classroom wing": ["Учебное крыло", "Оқу қанаты"], "Apartment block": ["Жилой корпус", "Тұрғын корпус"],
+    "Apartment tower": ["Жилая башня", "Тұрғын мұнара"], "Office tower": ["Офисная башня", "Кеңсе мұнарасы"], "Entrance canopy": ["Входной навес", "Кіреберіс шатыршасы"], "Link corridor": ["Переход", "Өтпелі дәліз"],
+    "Add at least one volume first.": ["Сначала добавьте хотя бы один объём.", "Алдымен кемінде бір көлем қосыңыз."],
+    "Couldn't download the file.": ["Не удалось скачать файл.", "Файлды жүктеу мүмкін болмады."],
+    "Couldn't reach the AI. Check your connection and try again.": ["Не удалось связаться с ИИ. Проверьте подключение и попробуйте снова.", "ЖИ-ге қосылу мүмкін болмады. Байланысты тексеріп, қайталаңыз."],
+    "Couldn't reach the AI. Try again.": ["Не удалось связаться с ИИ. Попробуйте снова.", "ЖИ-ге қосылу мүмкін болмады. Қайталап көріңіз."],
+    "Couldn't save the image.": ["Не удалось сохранить изображение.", "Суретті сақтау мүмкін болмады."],
+    "Looking at your model… this takes 10–40 seconds.": ["Смотрю на вашу модель… это займёт 10–40 секунд.", "Модельді қарап жатырмын… бұл 10–40 секунд алады."],
+    "Nothing to change.": ["Нечего менять.", "Өзгертетін ештеңе жоқ."], "The AI didn't change anything.": ["ИИ ничего не изменил.", "ЖИ ештеңе өзгертпеді."],
+    "The AI is changing the model, 10–30 seconds.": ["ИИ меняет модель, 10–30 секунд.", "ЖИ модельді өзгертуде, 10–30 секунд."],
+    "Working on it… usually 10–30 seconds.": ["Работаю… обычно 10–30 секунд.", "Орындап жатырмын… әдетте 10–30 секунд."],
+    "Write what you want the AI to change first.": ["Сначала напишите, что ИИ должен изменить.", "Алдымен ЖИ не өзгерту керегін жазыңыз."],
+    "You changed the model since the last review.": ["Вы изменили модель после последнего разбора.", "Соңғы талдаудан кейін модельді өзгерттіңіз."],
+    "Wait for the AI to finish the other task.": ["Дождитесь, пока ИИ закончит другую задачу.", "ЖИ басқа тапсырманы аяқтағанша күтіңіз."],
+    "Wait for the current change to finish.": ["Дождитесь окончания текущего изменения.", "Ағымдағы өзгеріс аяқталғанша күтіңіз."],
+    "Wait until the AI finishes the design.": ["Дождитесь, пока ИИ закончит проект.", "ЖИ жобаны аяқтағанша күтіңіз."],
+    "That file isn't an Archi Puzzle project.": ["Этот файл не проект Archi Puzzle.", "Бұл файл Archi Puzzle жобасы емес."],
+    "The model may already match this suggestion.": ["Возможно, модель уже соответствует этому совету.", "Модель бұл ұсынысқа сай болуы мүмкін."],
+    "It didn't work this time. Try again.": ["В этот раз не получилось. Попробуйте ещё раз.", "Бұл жолы шықпады. Қайталап көріңіз."],
+    "The page wasn't allowed to use Claude. Reload and allow it to use the AI.": ["Странице не разрешили использовать Claude. Обновите и разрешите доступ к ИИ.", "Бетке Claude қолдануға рұқсат берілмеді. Жаңартып, ЖИ-ге рұқсат беріңіз."],
+    "Claude isn't available on this account.": ["Claude недоступен в этом аккаунте.", "Claude бұл аккаунтта қолжетімсіз."],
+    "Too many requests for now. Try again in a minute.": ["Слишком много запросов. Попробуйте через минуту.", "Сұраулар тым көп. Бір минуттан соң қайталаңыз."],
+    "You've been signed out of Claude. Sign in and try again.": ["Вы вышли из Claude. Войдите и попробуйте снова.", "Claude-тан шығып кеттіңіз. Кіріп, қайталаңыз."],
+    "The answer came back in a strange format. Try once more.": ["Ответ пришёл в странном формате. Попробуйте ещё раз.", "Жауап біртүрлі пішімде келді. Тағы бір рет көріңіз."],
+    "The AI couldn't do this one. Change the request and try again.": ["ИИ не смог это сделать. Измените запрос и попробуйте снова.", "ЖИ мұны орындай алмады. Сұрауды өзгертіп, қайталаңыз."],
+    "The answer was empty. Try once more.": ["Ответ пустой. Попробуйте ещё раз.", "Жауап бос келді. Тағы бір рет көріңіз."],
+    "That's too many volumes at once. Remove a few.": ["Слишком много объёмов сразу. Уберите несколько.", "Көлемдер тым көп. Бірнешеуін алып тастаңыз."],
+    "The AI server refused the request. Try again in a minute.": ["Сервер ИИ отклонил запрос. Попробуйте через минуту.", "ЖИ сервері сұрауды қабылдамады. Бір минуттан соң қайталаңыз."],
+    "The AI is busy right now. Wait a few seconds and try again.": ["ИИ сейчас занят. Подождите несколько секунд и попробуйте снова.", "ЖИ қазір бос емес. Бірнеше секунд күтіп, қайталаңыз."],
+    "The AI server had a problem. Try again.": ["У сервера ИИ проблема. Попробуйте снова.", "ЖИ серверінде ақау болды. Қайталап көріңіз."],
+    "The AI isn't connected on this page.": ["ИИ не подключён на этой странице.", "Бұл бетте ЖИ қосылмаған."],
+    "Stopped.": ["Остановлено.", "Тоқтатылды."],
+    "The AI didn't return a building. Try again or write the brief differently.": ["ИИ не вернул здание. Попробуйте снова или опишите иначе.", "ЖИ ғимарат қайтармады. Қайталаңыз немесе басқаша жазыңыз."],
+    "Compact": ["Компактный", "Ықшам"], "Courtyard": ["С двором", "Аулалы"], "Landmark": ["Доминанта", "Доминанта"],
+    "✓ rules met": ["✓ правила соблюдены", "✓ ережелер сақталды"], "rule note": ["замечание", "ескерту"], "rule notes": ["замечания", "ескерту"],
+    "Use this": ["Выбрать", "Таңдау"], "In use": ["Выбран", "Таңдалды"],
+    "Scores": ["Оценки", "Бағалар"], "What each volume is for": ["Назначение объёмов", "Көлемдердің мақсаты"], "no zone": ["без зоны", "аймақсыз"],
+    "Try this": ["Попробуйте", "Байқап көріңіз"], "Apply": ["Применить", "Қолдану"], "Applying…": ["Применяю…", "Қолданылуда…"], "✓ Applied": ["✓ Применено", "✓ Қолданылды"],
+    "AI review": ["Разбор ИИ", "ЖИ талдауы"], "In short": ["Кратко", "Қысқаша"], "You": ["Вы", "Сіз"],
+  };
+  const PATS = [
+    ["Loaded the {0} example. Change it or start from Clear.", "Загружен пример: {0}. Измените его или начните с «Очистить».", "Мысал жүктелді: {0}. Оны өзгертіңіз немесе «Тазалау» батырмасынан бастаңыз."],
+    ["{0} You can change everything.", "{0} Всё можно изменить.", "{0} Бәрін өзгертуге болады."],
+    ["{0} Undo brings back your previous model.", "{0} «Отменить» вернёт прежнюю модель.", "{0} «Болдырмау» алдыңғы модельді қайтарады."],
+    ["plot {0} m", "участок {0} м", "учаске {0} м"],
+    ["{0} % of {1}", "{0} % из {1}", "{0} % / {1}"],
+    ["{0} of {1} m", "{0} из {1} м", "{0} / {1} м"],
+    ["Noon shadow on {0}: {1} m long, falls {2} m onto the neighbour's plot.", "Тень в полдень {0}: длина {1} м, заходит на соседний участок на {2} м.", "{0} түстегі көлеңке: ұзындығы {1} м, көрші учаскеге {2} м түседі."],
+    ["Noon shadow on {0}: {1} m long, stays on your plot.", "Тень в полдень {0}: длина {1} м, остаётся на вашем участке.", "{0} түстегі көлеңке: ұзындығы {1} м, өз учаскеңізде қалады."],
+    ["No sun at noon on {0}.", "{0} в полдень солнца нет.", "{0} түсте күн жоқ."],
+    ["{0}° N", "{0}° с. ш.", "{0}° с. е."],
+    ["Height {0} m is over the {1} m limit.", "Высота {0} м превышает предел {1} м.", "Биіктік {0} м, шектен ({1} м) асып тұр."],
+    ["Coverage {0} % is over the {1} % limit.", "Застройка {0} % превышает предел {1} %.", "Тығыздық {0} %, шектен ({1} %) асып тұр."],
+    ["{0} and {1} overlap. Move them apart or stack one on top.", "{0} и {1} пересекаются. Раздвиньте их или поставьте один на другой.", "{0} мен {1} қиылысады. Оларды алшақтатыңыз немесе біреуін екіншісінің үстіне қойыңыз."],
+    ["{0} is {1} m deep: rooms in the middle get no daylight. Keep it under 20–24 m or cut a courtyard.", "Глубина {0} — {1} м: в середину не попадёт дневной свет. Сделайте до 20–24 м или добавьте двор.", "{0} тереңдігі {1} м: ортадағы бөлмелерге күн жарығы түспейді. 20–24 м-ден аспасын немесе аула қосыңыз."],
+    ["A {0}-floor building needs a stair and lift core. Add a Stair core where the wings meet.", "Зданию в {0} эт. нужен лестнично-лифтовой узел. Добавьте «Лестничный узел» там, где сходятся крылья.", "{0} қабатты ғимаратқа баспалдақ-лифт торабы керек. Қанаттар түйіскен жерге «Баспалдақ торабын» қосыңыз."],
+    ["{0} stands apart from the rest. Join it with a Link so people stay indoors.", "{0} стоит отдельно. Соедините его «Переходом», чтобы люди не выходили на улицу.", "{0} бөлек тұр. Адамдар сыртқа шықпауы үшін оны «Өтпелі дәлізбен» жалғаңыз."],
+    ["{0} sticks out of the plot.", "{0} выходит за участок.", "{0} учаскеден шығып тұр."],
+    ["{0} floats in the air. Put a volume under it or lower it to the ground.", "{0} висит в воздухе. Поставьте под него объём или опустите на землю.", "{0} ауада ілініп тұр. Астына көлем қойыңыз немесе жерге түсіріңіз."],
+    ["Designing 3 options on your {0} × {1} m plot… 20–60 seconds.", "Проектирую 3 варианта на участке {0} × {1} м… 20–60 секунд.", "{0} × {1} м учаскеде 3 нұсқа жобалануда… 20–60 секунд."],
+    ["{0} options ready. Showing {1} ({2}). {3}", "Готово вариантов: {0}. Показан {1} ({2}). {3}", "{0} нұсқа дайын. Көрсетілгені: {1} ({2}). {3}"],
+    ["Option {0} ({1}). {2}", "Вариант {0} ({1}). {2}", "{0} нұсқа ({1}). {2}"],
+    ["Option {0} needs one more try…", "Вариант {0}: ещё одна попытка…", "{0} нұсқа: тағы бір әрекет…"],
+    ["Option {0}", "Вариант {0}", "{0} нұсқа"],
+    ["fits {0}", "вмещает {0}", "{0} сыяды"],
+    ["Floor {0}", "Этаж {0}", "{0}-қабат"],
+    ["saved {0}", "сохранено {0}", "сақталды {0}"],
+    ["Nothing changed. {0}", "Ничего не изменилось. {0}", "Ештеңе өзгермеді. {0}"],
+    ["{0} change made. Undo brings it back.", "Изменений: {0}. «Отменить» вернёт как было.", "{0} өзгеріс жасалды. «Болдырмау» қайтарады."],
+    ["{0} changes made. Undo brings them back.", "Изменений: {0}. «Отменить» вернёт как было.", "{0} өзгеріс жасалды. «Болдырмау» қайтарады."],
+    ["{0} change made. Use Undo if you don't like it.", "Изменений: {0}. Если не нравится, нажмите «Отменить».", "{0} өзгеріс жасалды. Ұнамаса, «Болдырмау» басыңыз."],
+    ["{0} changes made. Use Undo if you don't like them.", "Изменений: {0}. Если не нравится, нажмите «Отменить».", "{0} өзгеріс жасалды. Ұнамаса, «Болдырмау» басыңыз."],
+    ["Opened {0}", "Открыт {0}", "{0} ашылды"],
+    ["Design: {0}", "Проект: {0}", "Жоба: {0}"],
+  ].map(([en, ru, kz]) => {
+    const parts = en.split(/\{(\d)\}/), idx = [];
+    let re = "^";
+    parts.forEach((p, i) => { if (i % 2) { re += "([\\s\\S]+?)"; idx.push(+p); } else re += p.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"); });
+    return { re: new RegExp(re + "$"), idx, out: [ru, kz] };
+  });
+  const LANGS = ["en", "ru", "kz"];
+  let LANG = (() => { try { const v = localStorage.getItem("apz-lang"); return LANGS.includes(v) ? v : "en"; } catch (e) { return "en"; } })();
+  window.APZ_LANG = LANG;
+  function trText(s, depth = 0) {
+    if (LANG === "en" || !s || depth > 3) return null;
+    const li = LANG === "ru" ? 0 : 1;
+    if (T[s]) return T[s][li];
+    for (const p of PATS) {
+      const m = s.match(p.re);
+      if (m) return p.out[li].replace(/\{(\d)\}/g, (_, k) => { const v = m[p.idx.indexOf(+k) + 1]; const r = trText(v.trim(), depth + 1); return r == null ? v : r; });
+    }
+    if (s.includes(" · ")) {
+      let hit = false;
+      const out = s.split(" · ").map((x) => { const r = trText(x.trim(), depth + 1); if (r != null) { hit = true; return r; } return x; });
+      if (hit) return out.join(" · ");
+    }
+    const n = s.match(/^([\d.,\s]*\d)\s+(.+)$/);
+    if (n && T[n[2]]) return n[1] + " " + T[n[2]][li];
+    return null;
+  }
+  const SKIP = /^(SCRIPT|STYLE|TEXTAREA|CODE)$/;
+  function trNode(n) {
+    const p = n.parentElement;
+    if (!p || SKIP.test(p.tagName) || p.closest("[data-noi18n]")) return;
+    if (n.__en === undefined || (n.data !== n.__en && n.data !== n.__tr)) n.__en = n.data;
+    const en = n.__en, t = en.trim();
+    let out = en;
+    if (LANG !== "en" && t) { const r = trText(t); if (r != null) out = en.replace(t, r); }
+    if (n.data !== out) { n.__tr = out; n.data = out; }
+  }
+  const ATTRS = ["placeholder", "title", "aria-label", "alt"];
+  function trAttrs(e) {
+    if (!e.getAttribute) return;
+    e.__enA = e.__enA || {};
+    ATTRS.forEach((a) => {
+      const v = e.getAttribute(a); if (v == null) return;
+      if (e.__enA[a] === undefined || (v !== e.__enA[a] && v !== (e.__trA || {})[a])) e.__enA[a] = v;
+      const en = e.__enA[a], r = LANG === "en" ? null : trText(en.trim());
+      const out = r == null ? en : r;
+      if (v !== out) { (e.__trA = e.__trA || {})[a] = out; e.setAttribute(a, out); }
+    });
+  }
+  function trTree(root) {
+    if (root.nodeType === 3) { trNode(root); return; }
+    if (root.nodeType !== 1 || SKIP.test(root.tagName)) return;
+    trAttrs(root);
+    root.querySelectorAll("[placeholder],[title],[aria-label],[alt]").forEach(trAttrs);
+    const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    let n; while ((n = w.nextNode())) trNode(n);
+  }
+  // A few headings whose word order changes between languages are swapped as a whole.
+  const HTML_T = {
+    finalTitle: ["Попробуйте<br>на <em>своём</em> здании.", "<em>Өз</em> ғимаратыңызда<br>байқап көріңіз."],
+  };
+  const WHY = {
+    ru: ["Макеты объёмов собирают днями, и могут пройти недели, прежде чем кто-то скажет, работает ли композиция. Нам нужно было ", "быстрое первое мнение", ", и мы его сделали."],
+    kz: ["Көлемдік макеттерді жасауға күндер кетеді, ал композицияның дұрыс-бұрыстығын біреу айтқанша апталар өтуі мүмкін. Бізге ", "жылдам алғашқы пікір", " керек болды, сондықтан оны жасадық."],
+  };
+  function setLang(l) {
+    LANG = LANGS.includes(l) ? l : "en"; window.APZ_LANG = LANG;
+    try { localStorage.setItem("apz-lang", LANG); } catch (e) {}
+    document.documentElement.lang = LANG === "kz" ? "kk" : LANG;
+    document.querySelectorAll(".langsw button").forEach((b) => b.setAttribute("aria-pressed", b.dataset.lang === LANG));
+    Object.keys(HTML_T).forEach((id) => { const e = $(id); if (!e) return; if (e.__en === undefined) e.__en = e.innerHTML; e.innerHTML = LANG === "en" ? e.__en : HTML_T[id][LANG === "ru" ? 0 : 1]; });
+    const why = $("why");
+    if (WHY[LANG]) { const [a, b, c] = WHY[LANG]; why.textContent = ""; why.append(a); const em = document.createElement("em"); em.textContent = b; why.append(em, c); }
+    else why.innerHTML = whyEn;
+    splitWhy();
+    trTree(document.body);
+    document.title = "Archi PUZZLE AI";
+  }
+  new MutationObserver((list) => {
+    for (const m of list) {
+      if (m.type === "characterData") trNode(m.target);
+      else if (m.type === "attributes") trAttrs(m.target);
+      else m.addedNodes.forEach(trTree);
+    }
+  }).observe(document.body, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ATTRS });
+  document.querySelectorAll(".langsw button").forEach((b) => { b.onclick = () => setLang(b.dataset.lang); });
+
+  setLang(LANG);
 
   const reveals = document.querySelectorAll(".reveal");
   if ("IntersectionObserver" in window && !reduceMotion) {
